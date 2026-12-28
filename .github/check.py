@@ -129,6 +129,17 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.click('#viewPhoto')
     assert page.locator('#original').is_visible()
     page.click('#closeOriginal')
+    # Count actual segmentation starts, including those hidden by a fast preview.
+    manager=next(w for w in page.workers if '/js/resources.js' in w.url)
+    manager.evaluate("""()=>{
+      self.cutouts=0
+      self.Worker=class extends Worker {
+        constructor(url,options) {
+          super(url,options)
+          if (url===assets.portrait) self.cutouts++
+        }
+      }
+    }""")
     start = perf_counter()
     page.click('#edit')
     expect(page.locator('#apply')).to_be_enabled(timeout=90000)
@@ -168,10 +179,23 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.locator('#movie').evaluate('video=>{video.pause(); video.currentTime=1.25}')
     before=snapshot()
     assert before[0].startswith('blob:')
-    image.transpose(Image.Transpose.ROTATE_90).save(root/'landscape.png')
-    page.locator('#file').set_input_files(root/'landscape.png')
+    # Export, dismiss and reopen at another quality must reuse the same cutout.
+    for change_quality in (False,True):
+        if change_quality:
+            page.locator('input[value=lite]').check()
+        page.click('#edit')
+        expect(page.locator('#apply')).to_be_enabled(timeout=60000)
+        assert manager.evaluate('cutouts')==1
+        page.click('#dismiss')
     assert snapshot()==before
-    page.locator('input[value=lite]').check()
+    # Different pixels under the same filename must invalidate the cached layers.
+    image.transpose(Image.Transpose.ROTATE_90).save(root/'landscape.png')
+    pick.set_input_files({'name':'input.png','mimeType':'image/png','buffer':(root/'landscape.png').read_bytes()})
+    page.click('#edit')
+    expect(page.locator('#apply')).to_be_enabled(timeout=60000)
+    assert manager.evaluate('cutouts')==2
+    page.click('#apply')
+    print('Reused the cutout across edits and invalidated it on same-name replacement.')
     assert snapshot()==before
     page.click('#create')
     page.click('#cancel')

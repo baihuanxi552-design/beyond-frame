@@ -116,6 +116,7 @@ function choose(input) {
     fail('请选择 JPG、PNG 或 WebP 格式的照片。')
     return
   }
+  worker?.postMessage({forgetPhoto:true})
   file=input
   settings={...settings,x:0,y:0,zoom:100,tilt:0}
   dateInfo=null
@@ -159,7 +160,7 @@ function preload() {
   $('resourceBar').hidden=false
   resourceProgress(0,0)
   if (!worker) {
-    worker=new Worker('js/resources.js?v=3')
+    worker=new Worker('js/resources.js?v=4')
     worker.onmessage=handleWorker
     worker.onerror=()=>{
       worker.terminate()

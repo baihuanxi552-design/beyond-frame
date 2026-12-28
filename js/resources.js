@@ -85,8 +85,11 @@ async function prepareResources(report) {
 
 
 // Keep the verified assets here. Retire the two large workers between stages.
-let assets, active
-function run(id,stage,data,transfer=[]) {
+let assets, active, photo
+function render({id,date,quality,settings,preview}) {
+  run(id,'render',{photo,date,quality,settings,preview})
+}
+function run(id,stage,data) {
   const worker=new Worker(assets[stage],{type:stage==='portrait'?'classic':'module'})
   active=worker
   worker.onerror=()=>{
@@ -102,11 +105,12 @@ function run(id,stage,data,transfer=[]) {
       active=null
     }
     if (d.subject) {
-      const {date,quality,settings,preview}=data
-      run(id,'render',{photo:d,date,quality,settings,preview},[d.bg.buffer,d.rgb.buffer,d.cut.buffer])
+      photo=d
+      render(data)
     } else postMessage({id,...d},d.bitmap?[d.bitmap]:[])
   }
-  worker.postMessage({...data,assets},transfer)
+  // Keep one finished cutout here. Transferring its buffers would detach them on first use.
+  worker.postMessage({...data,assets})
 }
 
 onmessage=async ({data})=>{
@@ -120,8 +124,10 @@ onmessage=async ({data})=>{
     }
   } else if (data.redraw || data.exportDraft) {
     active?.postMessage(data)
-  } else if (data.cancel) {
+  } else if (data.cancel || data.forgetPhoto) {
     active?.terminate()
     active=null
-  } else run(data.id,'portrait',data)
+    if (data.forgetPhoto) photo=null
+  } else if (photo) render(data)
+  else run(data.id,'portrait',data)
 }
