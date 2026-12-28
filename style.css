@@ -18,6 +18,9 @@ header{margin:auto;max-width:1376px;height:92px;padding:0 5%}
 nav{gap:21px}
 nav button{font-size:14px;gap:7px;font-weight:500;color:#534f5c}
 nav a{border-left:1px solid #e1dfe5;padding-left:21px;font-size:18px}
+#domestic{gap:4px;border:0;padding:8px 13px;border-radius:99px;background:#ffe7ef;color:#be2154;font-size:14px;font-weight:600}
+#domestic svg{width:1.05em;height:1.05em}
+#domestic:hover{background:#ffdae7}
 nav :is(a,button):hover,.row :is(a,button):hover{color:var(--rose)}
 main{display:grid;grid-template-columns:minmax(0,454px) minmax(380px,410px);width:min(93%,1000px);gap:clamp(48px,7.5vw,108px);align-items:center;justify-content:center;margin:auto;min-height:calc(100svh - 115px);padding:25px 0 72px}
 .player{width:100%;max-width:min(454px,calc((100svh - 205px)*.75));min-width:328px;justify-self:center}
@@ -114,6 +117,7 @@ dialog p{color:#716a76;font-size:14px;line-height:1.8;margin-top:8px}
   header{height:64px;padding:0 20px}
   .brand{font-size:18px;gap:8px}.brand img{width:31px;height:31px}
   nav{gap:14px}nav button{font-size:13px;gap:5px}nav a{padding-left:14px;font-size:16px}
+  #domestic{padding:8px 10px;font-size:13px}
   main{display:flex;flex-direction:column;max-width:460px;min-height:0;padding:6px 8px 28px;gap:13px}
   .player:not(.expanded){max-width:min(80vw,32svh);min-width:195px}
   .picture{border-radius:20px}
@@ -136,6 +140,10 @@ dialog p{color:#716a76;font-size:14px;line-height:1.8;margin-top:8px}
   #hint{font-size:11px;margin:6px 0 14px}
   .primary{min-height:49px;font-size:16px}
   .privacy{font-size:11px;margin-top:12px}
+}
+@media (max-width:385px){
+  header{padding:0 12px}nav{gap:10px}nav a{padding-left:10px}
+  #domestic svg,#help svg{display:none}
 }
 @media (max-height:730px) and (min-width:761px){
   header{height:68px}main{padding:12px 0 30px}

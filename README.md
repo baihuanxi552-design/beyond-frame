@@ -1,6 +1,6 @@
 # 越框实况
 
-[在浏览器中制作](https://baihuanxi552-design.github.io/beyond-frame/)
+[国内入口（WorkBuddy）](https://beyond-frame-studio.app.workbuddy.host/?sharecode=4NHTDB64LT) · [在线制作（GitHub Pages）](https://baihuanxi552-design.github.io/beyond-frame/)
 
 选择一张照片，点 **制作实况**。完成后保存带有内嵌视频的 `_MP.jpg`，或下载同一段 MP4。日期优先取照片里的拍摄日期，其次取相机文件名里的日期（如 `MVIMG_20261224`），两者都无效时取制作当天的设备本地日期。普通图片软件可能只显示封面，传到手机请保留原文件。
 
