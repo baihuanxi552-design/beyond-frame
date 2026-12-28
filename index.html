@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf9fb">
+  <meta name="description" content="用一张照片生成 3D 翻转越框实况。抠图、渲染与导出均在本机完成。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
+  <title>越框实况 · 一张照片制作动态照片</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="play-icon" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5.5 4.7c0-1.7 1.7-2.6 3.1-1.8l12 7.3a2.1 2.1 0 0 1 0 3.6l-12 7.3a2 2 0 0 1-3.1-1.8z"/></symbol>
+    <symbol id="pause-icon" viewBox="0 0 24 24"><path stroke-width="4.5" d="M7.5 5v14m9-14v14"/></symbol>
+    <symbol id="expand-icon" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4"/></symbol>
+    <symbol id="close-icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/></symbol>
+    <symbol id="stars" viewBox="0 0 24 24"><path d="m10 4 1.8 5.6a2 2 0 0 0 1.3 1.3L19 13l-5.9 2.1a2 2 0 0 0-1.3 1.3L10 22l-2-5.6a2 2 0 0 0-1.3-1.3L1 13l5.7-2.1A2 2 0 0 0 8 9.6l2-5.6Zm9-2v6m-3-3h6"/></symbol>
+  </svg>
+  <header>
+    <div class="brand"><img src="mark.svg" alt="" width="38" height="38">越框实况</div>
+    <nav>
+      <button id="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.7 2.7 0 1 1 4.6 2c-1 .8-1.9 1-1.9 2.6M12 17h.01"/></svg>使用说明</button>
+      <a href="https://github.com/baihuanxi552-design/beyond-frame" aria-label="GitHub 仓库" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 .65a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.14c-3.23.7-3.91-1.38-3.91-1.38-.53-1.35-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.77 2.73 1.26 3.39.96a2.5 2.5 0 0 1 .74-1.55c-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.31 1.19-3.13-.12-.29-.52-1.48.12-3.08 0 0 .98-.31 3.2 1.2a11.1 11.1 0 0 1 5.82 0c2.22-1.51 3.19-1.2 3.19-1.2.64 1.6.24 2.79.12 3.08.75.82 1.19 1.86 1.19 3.13 0 4.45-2.72 5.43-5.3 5.72.42.36.78 1.07.78 2.17v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .65Z"/></svg>
+      </a>
+    </nav>
+  </header>
+  <main>
+    <section class="player" id="player" aria-label="实况预览">
+      <div class="picture">
+        <video id="movie" playsinline muted preload="none" src="assets/demo.mp4" poster="assets/cover.jpg" aria-label="越框实况效果"></video>
+        <img id="poster" src="assets/cover.jpg" alt="流金白手机与越框人物的实况封面" fetchpriority="high">
+        <button id="surface" aria-label="播放或暂停预览"></button>
+        <span class="tag"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke-dasharray=".15 3.34"/><circle cx="12" cy="12" r="6.2"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg><span id="label">实况示例</span></span>
+        <button id="expand" aria-label="放大预览"><svg><use href="#expand-icon"/></svg></button>
+      </div>
+      <div class="transport">
+        <button id="play" aria-label="播放"><svg><use href="#play-icon"/></svg></button>
+        <input id="scrub" aria-label="播放进度" type="range" min="0" max="3.6" step="0.01" value="0">
+        <span id="time">0.0 / 3.6 s</span>
+      </div>
+    </section>
+    <section class="editor">
+      <h1>让照片跃出屏幕</h1>
+      <p class="subtitle">选一张照片，生成属于你的 3D 越框实况。</p>
+      <input id="file" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden>
+      <button id="drop">
+        <svg class="art" viewBox="0 0 90 72" fill="none">
+          <defs>
+            <linearGradient id="tile" x1="0" x2=".85" y1="0" y2="1"><stop stop-color="#ffadbc"/><stop offset="1" stop-color="#fa427e"/></linearGradient>
+            <linearGradient id="hill" x1=".25" y1="0" x2="1" y2="1"><stop stop-color="#ff6399"/><stop offset="1" stop-color="#fa215d"/></linearGradient>
+          </defs>
+          <rect x="9" y="15" rx="9" width="52" height="43" transform="rotate(-15 9 15)" fill="url(#tile)"/>
+          <g transform="rotate(9 45 38)">
+            <rect x="18" y="15" width="57" height="46" rx="10" fill="#fff"/>
+            <rect x="22" y="19" width="49" height="38" rx="7" fill="#ffe1e9"/>
+            <circle cx="35" cy="30" r="5.2" fill="#ff85a7"/>
+            <path d="M22 45 32 37q3-2 6 1l12 12 7 7H29q-7 0-7-7Z" fill="#ff9cba"/>
+            <path d="m32 57 22-23q3-3 7 0l10 11v5q0 7-7 7Z" fill="url(#hill)"/>
+          </g>
+          <circle cx="70" cy="55" r="13" fill="#292630" stroke="white" stroke-width="2.5"/>
+          <path d="M64.8 55h10.4M70 49.8v10.4" stroke="#fff" stroke-linecap="round" stroke-width="2.4"/>
+        </svg>
+        <img id="thumb" alt="" hidden>
+        <span><b id="pick">选择照片</b><span class="drag"> 或拖放到这里</span><small id="formats">JPG、PNG、WebP</small></span>
+      </button>
+      <div class="model">
+        <img src="assets/pearl.png" alt="流金白手机背面">
+        <div><small>手机模型</small><strong>REDMI K100 Pro Max</strong></div>
+        <span class="color"><i></i>流金白</span>
+      </div>
+      <fieldset id="quality">
+        <legend>渲染画质</legend>
+        <div class="segments">
+          <label><input type="radio" name="quality" value="auto" checked><span>自动</span></label>
+          <label><input type="radio" name="quality" value="full"><span>原画</span></label>
+          <label><input type="radio" name="quality" value="lite"><span>轻量</span></label>
+        </div>
+      </fieldset>
+      <p id="hint">根据设备性能自动选择画质</p>
+      <button id="create" class="primary"><svg><use href="#stars"/></svg>制作实况</button>
+      <div id="making" hidden>
+        <div class="row"><span id="message" role="status"></span><button id="cancel">取消</button></div>
+        <progress id="progress" max="100" value="0"></progress>
+      </div>
+      <div id="results" hidden>
+        <a class="primary" id="save"><svg><use href="#download"/></svg>保存实况照片</a>
+        <div class="row"><a id="mp4">下载 MP4</a><button id="again">重新制作</button></div>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <p class="privacy"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>仅在本机处理，照片不会上传</p>
+    </section>
+  </main>
+  <dialog id="guide" aria-labelledby="guideTitle">
+    <div class="row"><h2 id="guideTitle">使用说明</h2><button id="close" aria-label="关闭"><svg><use href="#close-icon"/></svg></button></div>
+    <h3>挑一张照片</h3>
+    <p>推荐单人照，头顶、双臂和腰部尽量完整。也可以使用纯色背景的插画。动态照片只读取静态画面。</p>
+    <h3>选择画质</h3>
+    <p>自动模式会先试渲染几帧。原画采用两倍宽高采样，轻量保留输出尺寸并简化反光。两档均为 1080 × 1440、30 帧/秒、3.6 秒。</p>
+    <h3>保存到相册</h3>
+    <p>制作日期取本机当天。请保留带有 _MP.jpg 后缀的原文件，聊天软件压缩可能丢失动态部分。相册不支持实况时可以下载 MP4。</p>
+    <p>请用支持 WebGL 2 和 H.264 编码的新版浏览器。首次制作会下载模型和运行库，请保持页面在前台。关闭页面前记得保存。</p>
+  </dialog>
+</body>
+</html>
