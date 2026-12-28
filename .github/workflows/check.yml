@@ -1,4 +1,4 @@
-name: Browser export test
+name: Verify and publish the web app
 on:
   push:
     branches: [main]
@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
 jobs:
   motion-photo:
     runs-on: ubuntu-24.04
@@ -24,3 +27,22 @@ jobs:
           fi
       - name: Check the static app with a generated test card
         run: '"$RUNNER_TEMP/test/bin/python" .github/check.py'
+      - name: Package the static app and its same-origin resources
+        run: python3 -B .github/prepare.py _site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with:
+          path: _site
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: motion-photo
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

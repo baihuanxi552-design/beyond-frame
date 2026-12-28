@@ -5,12 +5,6 @@ void main(){
   gl_Position=vec4(uv*2.-1.,0.,1.);
 }`
 
-async function asset(name, format='text') {
-  const res=await fetch(new URL('../'+name,import.meta.url))
-  if (!res.ok) throw Error('资源下载失败，请检查网络并重试。')
-  return res[format]()
-}
-
 const transpose=([a,b,c,d,e,f,g,h,i])=>[a,d,g,b,e,h,c,f,i]
 function inverse([a,b,c,d,e,f,g,h,i]) {
   const r=[e*i-f*h,c*h-b*i,b*f-c*e,f*g-d*i,a*i-c*g,c*d-a*f,d*h-e*g,b*g-a*h,a*e-b*d]
@@ -36,8 +30,8 @@ function mapping(row,{subject,w,h}) {
   return transpose(inverse(t).map((v,i)=>i<3 ? v/w : i<6 ? v/h : v))
 }
 
-async function lettering(date) {
-  const img=await createImageBitmap(await asset('assets/lettering.png','blob'))
+async function lettering(date,source) {
+  const img=await createImageBitmap(source)
   const ctx=new OffscreenCanvas(512,144).getContext('2d')
   ctx.drawImage(img,0,0)
   img.close()
@@ -119,14 +113,14 @@ function program(gl,vs,fs,units) {
   return {use:()=>gl.useProgram(p),u}
 }
 
-export async function createStudio(photo,date,quality) {
+export async function createStudio(photo,date,quality,assets) {
   const canvas=new OffscreenCanvas(1080,1440)
   const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,
     preserveDrawingBuffer:true,powerPreference:'high-performance'})
   if (!gl) throw Error('无法启动 WebGL 2，请在支持硬件加速的浏览器中打开。')
   const [timeline,model,letters,vertex,frag,composition,liquid,resize,pack]=await Promise.all([
-    asset('assets/timeline.json','json'),asset('assets/phone.glb','arrayBuffer'),lettering(date),
-    ...['phone.vert','phone.frag','composite.frag','glass.frag','resize.frag','i420.frag'].map(f=>asset('shaders/'+f))
+    assets.timeline.text().then(JSON.parse),assets.phone.arrayBuffer(),lettering(date,assets.lettering),
+    ...['vertex','frag','composition','liquid','resize','pack'].map(f=>assets[f].text())
   ])
   const mesh=phoneMesh(gl,model)
   const ext=gl.getExtension('EXT_texture_filter_anisotropic')

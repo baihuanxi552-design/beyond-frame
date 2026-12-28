@@ -1,19 +1,25 @@
 """Browser regression test. No uploads, user input or persistent media."""
+from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from time import perf_counter
 import json
+import shutil
 import subprocess
 from xml.etree import ElementTree
 
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
+from prepare import ROOT, prepare
 
 
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {'.js':'text/javascript', '.mjs':'text/javascript', '.wasm':'application/wasm'}
+
+    def log_message(self, *args):
+        pass
 
 
 def check(jpg, mp4):
@@ -45,15 +51,55 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     draw.ellipse((135,50,330,245),fill='#fa8554')
     draw.rounded_rectangle((45,224,420,640),90,fill='#314272')
     image.save(root/'input.png')
-    server = ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    site = root/'site'
+    prepare(site)
+    # Test harness only. Raw code and the test fixture aren't published.
+    (site/'.github').mkdir()
+    for path in ['.github/foreground-test.js','lib/opencv.js','js/portrait.js']:
+        shutil.copyfile(ROOT/path, site/path)
+    server = ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(site)))
     Thread(target=server.serve_forever,daemon=True).start()
     browser = playwright.chromium.launch(channel='chrome',args=['--enable-unsafe-swiftshader'])
     page = browser.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
     page.on('pageerror',lambda e:print(e))
     page.on('console',lambda m:print(m.text[:600]) if m.type=='error' else None)
     requests = []
-    page.on('request',lambda r:requests.append(r.method) if r.url.startswith('http') else None)
-    page.goto(f'http://127.0.0.1:{server.server_port}/')
+    origin = f'http://127.0.0.1:{server.server_port}/'
+    page.context.on('request',lambda r:requests.append((r.url,r.method)) if r.url.startswith('http') else None)
+    parts = json.loads((site/'data/pack.json').read_text())['parts']
+    urls = [origin+'data/'+digest+'.bin' for digest,_ in parts]
+    # Refuse one part and corrupt another. Other verified parts must survive retry and reload.
+    blocked = urls[4]
+    hits = []
+    def interrupt(route):
+        url = route.request.url
+        hits.append(url)
+        if url==blocked:
+            route.abort()
+        elif url==urls[1] and hits.count(url)==1:
+            route.fulfill(path=site/'data'/(parts[0][0]+'.bin'))
+        else:
+            route.continue_()
+    page.context.route('**/data/*.bin',interrupt)
+    page.goto(origin)
+    page.locator('#retry').wait_for(timeout=60000)
+    assert hits.count(blocked)==3 and hits.count(urls[1])==2
+    blocked = None
+    page.click('#retry')
+    page.get_by_text('制作资源已就绪',exact=True).wait_for(timeout=60000)
+    assert set(hits)==set(urls) and len(hits)==len(parts)+4
+    hits.clear()
+    page.reload()
+    page.get_by_text('制作资源已就绪',exact=True).wait_for(timeout=60000)
+    assert not hits
+    print('Same-origin auto download, integrity check, retry and cache reuse passed.')
+    assert page.evaluate("""async()=>await new Promise((resolve,reject)=>{
+      const worker=new Worker('.github/foreground-test.js')
+      worker.onmessage=e=>{worker.terminate();resolve(e.data)}
+      worker.onerror=e=>reject(Error(e.message))
+    })""")
+    page.context.set_offline(True)
+    offline = len(requests)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     print('WebGL renderer:',page.evaluate("""() => {
       const gl=document.createElement('canvas').getContext('webgl2')
@@ -61,16 +107,47 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
       return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
     }"""))
     page.locator('#file').set_input_files(root/'input.png')
+    assert page.locator('#thumb').evaluate("""async img=>{
+      await img.decode()
+      return getComputedStyle(img).objectFit==='contain' && img.height>=128
+    }""")
+    page.click('#viewPhoto')
+    assert page.locator('#original').is_visible()
+    page.click('#closeOriginal')
     start = perf_counter()
     page.click('#create')
     page.locator('#results:visible,#error:visible').wait_for(timeout=480000)
     assert not page.locator('#error').is_visible(),page.inner_text('#error')
     print('Render time',round(perf_counter()-start,2),'seconds,',page.inner_text('#hint'))
-    for selector,filename in [('#mp4','video.mp4'),('#save','live.jpg')]:
+    for selector,filename,expected in [('#mp4','video.mp4','越框实况_input.mp4'),
+                                       ('#save','live.jpg','越框实况_input_MP.jpg')]:
         with page.expect_download() as download:
             page.click(selector)
+        assert download.value.suggested_filename==expected
         download.value.save_as(root/filename)
-    assert set(requests)=={'GET'}
+    # Selecting another file, changing quality or cancelling must not replace the player.
+    def snapshot():
+        return page.evaluate("""()=>{
+          const movie=document.querySelector('#movie')
+          return [movie.src,movie.currentTime,document.querySelector('#poster').src,
+            document.querySelector('#save').href,document.querySelector('#mp4').href]
+        }""")
+    page.locator('#movie').evaluate('video=>{video.pause(); video.currentTime=1.25}')
+    before=snapshot()
+    assert before[0].startswith('blob:')
+    image.transpose(Image.Transpose.ROTATE_90).save(root/'landscape.png')
+    page.locator('#file').set_input_files(root/'landscape.png')
+    assert snapshot()==before
+    page.locator('input[value=lite]').check()
+    assert snapshot()==before
+    page.click('#create')
+    page.click('#cancel')
+    assert snapshot()==before and page.locator('#save').is_visible()
+    with page.expect_download() as download:
+        page.click('#save')
+    assert download.value.suggested_filename=='越框实况_input_2_MP.jpg'
+    assert all(url.startswith(origin) and method=='GET' for url,method in requests)
+    assert len(requests)==offline
     browser.close()
     server.shutdown()
     check(root/'live.jpg',root/'video.mp4')

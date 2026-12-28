@@ -1,6 +1,3 @@
-import {createStudio} from './studio.js'
-import {Muxer,ArrayBufferTarget} from '../lib/mp4-muxer.mjs'
-
 const colorSpace={primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false}
 const progress=(value,message)=>postMessage({value,message})
 
@@ -16,7 +13,8 @@ async function encoderConfig() {
   throw Error('当前浏览器无法编码 1080p H.264 视频，请在新版 Chrome 或 Edge 中打开。')
 }
 
-async function encode(studio,config) {
+async function encode(studio,config,muxerURL) {
+  const {Muxer,ArrayBufferTarget}=await import(muxerURL)
   const target=new ArrayBufferTarget()
   const muxer=new Muxer({target,video:{codec:'avc',width:1080,height:1440,frameRate:30},fastStart:'in-memory'})
   let error,count=0
@@ -50,11 +48,9 @@ async function encode(studio,config) {
   }
 }
 
-async function motionPhoto(cover,video) {
+async function motionPhoto(cover,video,template) {
   const exif='45786966000049492a0008000000020069870400010000002600000097880300'+
     '0100000001000000000000000200978801000100000001000000019a0100010000000100000000000000'
-  const template=await fetch('../assets/motion.xmp')
-  if (!template.ok) throw Error('实况模板下载失败，请重试。')
   const xml=(await template.text()).replaceAll('{length}',String(video.size))
   const xmp=new TextEncoder().encode('http://ns.adobe.com/xap/1.0/\0'+xml)
   function app1(bytes) {
@@ -65,18 +61,18 @@ async function motionPhoto(cover,video) {
     app1(xmp),cover.slice(2),video],{type:'image/jpeg'})
 }
 
-onmessage=async ({data:{photo,date,quality}})=>{
+onmessage=async ({data:{photo,date,quality,assets}})=>{
   try {
     progress(36,'加载流金白模型')
     const config=await encoderConfig()
     if (quality==='auto') progress(37,'检测设备渲染速度')
-    const studio=await createStudio(photo,date,quality)
+    const {createStudio}=await import(assets.studio)
+    const studio=await createStudio(photo,date,quality,assets)
     const cover=await studio.cover()
-    postMessage({cover,lite:studio.lite})
-    const video=await encode(studio,config)
+    const video=await encode(studio,config,assets.muxer)
     progress(99,'封装实况照片')
-    const jpg=await motionPhoto(cover,video)
-    postMessage({video,jpg})
+    const jpg=await motionPhoto(cover,video,assets.motion)
+    postMessage({cover,lite:studio.lite,video,jpg})
   } catch(e) {
     console.error(e)
     postMessage({error:/[\u4e00-\u9fff]/.test(e.message) ? e.message :

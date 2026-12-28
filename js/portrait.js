@@ -19,12 +19,12 @@ async function decode(file) {
   return rgb
 }
 
-async function matte(rgb, ort) {
+async function matte(rgb, ort, assets) {
   const w = rgb.cols, h = rgb.rows
   ort.env.wasm.numThreads = 1
-  ort.env.wasm.wasmPaths = new URL('../lib/',location.href).href
+  ort.env.wasm.wasmPaths = {mjs:assets.glue,wasm:URL.createObjectURL(assets.ort)}
   status(8,'识别人体范围')
-  const person=await ort.InferenceSession.create(new URL('../assets/pphumanseg.onnx',location.href).href,
+  const person=await ort.InferenceSession.create(await assets.pp.arrayBuffer(),
     {executionProviders:['wasm']})
   const sample=new cv.Mat()
   cv.resize(rgb,sample,new cv.Size(192,192))
@@ -42,9 +42,9 @@ async function matte(rgb, ort) {
     res.dispose()
   }
   await person.release()
-  const model = new URL('../assets/modnet.onnx',location.href).href
-  const session = await ort.InferenceSession.create(model, {executionProviders:['wasm']})
+  const session = await ort.InferenceSession.create(await assets.modnet.arrayBuffer(), {executionProviders:['wasm']})
   const mask = cv.Mat.zeros(h,w,cv.CV_32F)
+  const peak = new Uint8Array(w*h)
   for (const size of [800,1248]) {
     status(size===800 ? 12 : 20, size===800 ? '识别人像' : '分离发丝与轮廓')
     const dim = v => Math.max(1,roundEven(v*size/Math.max(w,h)/32))*32
@@ -63,6 +63,8 @@ async function matte(rgb, ort) {
     output.dispose()
     input.dispose()
     cv.resize(layer,layer,new cv.Size(w,h),0,0,cv.INTER_CUBIC)
+    const values=layer.data32F
+    for (let i=0;i<peak.length;i++) peak[i]=Math.max(peak[i],255*clamp(values[i])+.5)
     cv.addWeighted(mask,1,layer,size===800 ? .35 : .65,0,mask)
     layer.delete()
   }
@@ -92,10 +94,54 @@ async function matte(rgb, ort) {
   guided(sample,region,k,.0005)
   sample.delete()
   guided(gray,region,k,.0005)
-  const conf=region.data32F
-  for (let i=0;i<alpha.length;i++) alpha[i]=alpha[i]*clamp((conf[i]-.33)/.1)+.5
-  for (const mat of [kernel,region,gray]) mat.delete()
+  kernel.delete()
+  gray.delete()
+  combineForeground(alpha,region,peak)
+  region.delete()
   return alpha
+}
+
+// Human segmentation excludes phones and other objects even when the matte is accurate.
+// Only restore compact, opaque regions that touch a confident part of the person.
+function combineForeground(alpha,region,peak) {
+  const w=region.cols, h=region.rows
+  const candidate=new cv.Mat(h,w,cv.CV_8U), adjacent=new cv.Mat(h,w,cv.CV_8U)
+  const fg=candidate.data, body=adjacent.data, conf=region.data32F
+  for (let i=0;i<alpha.length;i++) {
+    fg[i]=peak[i]>127 && conf[i]<.5
+    body[i]=alpha[i]>200 && conf[i]>=.5
+  }
+  const labels=new cv.Mat(), stats=new cv.Mat(), centers=new cv.Mat()
+  const count=cv.connectedComponentsWithStats(candidate,labels,stats,centers)
+  const near=cv.Mat.ones(3,3,cv.CV_8U)
+  cv.dilate(adjacent,adjacent,near)
+  const sums=new Float64Array(count), contacts=new Uint32Array(count), keep=new Uint8Array(count)
+  const ids=labels.data32S, rows=stats.data32S, touch=adjacent.data
+  for (let i=0;i<alpha.length;i++) {
+    if (!ids[i]) continue
+    sums[ids[i]]+=alpha[i]+peak[i]
+    contacts[ids[i]]+=touch[i]
+  }
+  for (let id=1;id<count;id++) {
+    const [x,y,bw,bh,area]=rows.subarray(id*5,id*5+5)
+    if (!x || !y || x+bw===w || y+bh===h) continue
+    if (area<.0005*w*h || area>.09*w*h || area<.35*bw*bh) continue
+    keep[id]=contacts[id]>=.12*(bw+bh) && sums[id]>=440*area
+  }
+  const restore=candidate.data
+  for (let i=0;i<alpha.length;i++) restore[i]=keep[ids[i]]
+  if (keep.includes(1)) {
+    const edge=cv.Mat.ones(7,7,cv.CV_8U)
+    cv.dilate(candidate,candidate,edge)
+    edge.delete()
+  }
+  const selected=candidate.data, support=region.data32F
+  for (let i=0;i<alpha.length;i++) {
+    // One scale can miss a dark lens or reflective surface seen clearly by the other.
+    if (selected[i]) alpha[i]=Math.max(alpha[i],clamp((peak[i]-76)*2,255))
+    else alpha[i]=alpha[i]*clamp((support[i]-.33)/.1)+.5
+  }
+  for (const mat of [candidate,adjacent,labels,stats,centers,near]) mat.delete()
 }
 
 function guided(gray,mask,k,eps,mix=1) {
@@ -252,15 +298,15 @@ function cutout(pixels,alpha,w,h) {
   return cut
 }
 
-onmessage=async ({data:file})=>{
+onmessage=async ({data:{file,assets}})=>{
   try {
     status(3,'加载本机抠图模型')
-    importScripts('../lib/opencv.js')
+    importScripts(assets.cv)
     self.cv=await self.cv
     const image=await decode(file)
     const w=image.cols, h=image.rows
     const keyed=solidMask(image)
-    const alpha=keyed || await matte(image,await import('../lib/ort.wasm.min.mjs'))
+    const alpha=keyed || await matte(image,await import(assets.runtime),assets)
     const subject=frame(alpha,w,h,!!keyed)
     status(33,'匹配构图与背景')
     const bg=backdrop(image,subject)
