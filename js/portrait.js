@@ -225,15 +225,35 @@ function frame(alpha,w,h,flat) {
     center=.53*chest(.5)+.47*dx
     scale=Math.min(1450/width,230/span)
   }
+  const minimum=Math.max(982/w,1030/height)
+  scale=Math.max(scale,minimum)
+  let top=y===0?-2:153, angle=0
+  if (!flat && y>0) {
+    // Fit the arms where they meet the two ends of the sloped upper bezel.
+    let left,right
+    for (top of [153,210,265]) {
+      left=columns(0,Math.min(height,(763-top)/scale))(.001)
+      right=columns(0,Math.min(height,(663-top)/scale))(.999)
+      if ((right-left)*scale<=788) break
+    }
+    scale=Math.max(minimum,Math.min(scale,788/Math.max(1,right-left)))
+    center=Math.min(left+462/scale,Math.max(right-326/scale,center))
+  }
   labels.delete()
   const kernel=cv.Mat.ones(9,9,cv.CV_8U)
   cv.dilate(mask,mask,kernel)
   const region=mask.data
   for (let i=0;i<alpha.length;i++) if (!region[i]) alpha[i]=0
   for (const mat of [mask,kernel,stats,centers]) mat.delete()
-  scale=Math.max(scale,982/w,1030/height)
   center=Math.max(486/scale,Math.min(center,w-486/scale))
-  return [y,dx,center,scale]
+  if (!flat && y===0 && Math.abs(dx/w-.5)>.06) {
+    const right=dx>w/2, c=Math.cos(.16), sn=Math.sin(.16)
+    angle=right ? .16 : -.16
+    top-=sn*.28*w*scale
+    scale=Math.max(scale,(1170-top)/height)
+    center=right?Math.min(dx,w-(465*c-980*sn)/scale):Math.max(dx,(480*c-720*sn)/scale)
+  }
+  return [y,dx,center,scale,top,angle]
 }
 
 function backdrop(rgb,[y,dx,center,scale]) {

@@ -102,8 +102,9 @@ function run(id,stage,data,transfer=[]) {
       active=null
     }
     if (d.subject) {
-      run(id,'render',{photo:d,date:data.date,quality:data.quality},[d.bg.buffer,d.rgb.buffer,d.cut.buffer])
-    } else postMessage({id,...d})
+      const {date,quality,settings,preview}=data
+      run(id,'render',{photo:d,date,quality,settings,preview},[d.bg.buffer,d.rgb.buffer,d.cut.buffer])
+    } else postMessage({id,...d},d.bitmap?[d.bitmap]:[])
   }
   worker.postMessage({...data,assets},transfer)
 }
@@ -117,6 +118,8 @@ onmessage=async ({data})=>{
       console.error(e)
       postMessage({ready:false})
     }
+  } else if (data.redraw || data.exportDraft) {
+    active?.postMessage(data)
   } else if (data.cancel) {
     active?.terminate()
     active=null

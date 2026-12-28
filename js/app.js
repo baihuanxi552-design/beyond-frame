@@ -1,6 +1,15 @@
+import {photoDate} from './date.js?v=3'
+import {defaults,openEditor,showDraft,discardEditor} from './editor.js?v=3'
+
 const $=id=>document.getElementById(id)
 const movie=$('movie'), poster=$('poster'), player=$('player'), scrub=$('scrub')
 let file,worker,thumb,result,mode,ready,loading,job=0
+let settings={...defaults}, dateInfo, pendingDate
+const editing=()=>$('workbench').open
+function dateText() {
+  const now=new Date()
+  return dateInfo?.value || [now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('.')
+}
 const saves=new Map()
 const quality=()=>document.querySelector('input[name=quality]:checked').value
 const hints={auto:'根据设备性能自动选择画质',full:'两倍宽高采样，保留完整金属反光',lite:'简化金属反光，降低显存占用'}
@@ -81,6 +90,7 @@ function state(next) {
   mode=next
   const busy=next==='busy', done=next==='done'
   $('quality').disabled=busy
+  $('edit').disabled=busy
   $('drop').disabled=busy
   $('pick').textContent=busy?'正在制作':file?'更换照片':'选择照片'
   $('making').hidden=!busy
@@ -91,6 +101,7 @@ function state(next) {
   $('hint').textContent=done?(result.lite?'轻量':'原画')+' · 1080 × 1440 · 3.6 秒':hints[quality()]
 }
 function cancel() {
+  if (editing()) {discardEditor();return}
   job++
   worker?.postMessage({cancel:true})
   state('ready')
@@ -100,12 +111,22 @@ function fail(message) {
   $('error').hidden=false
 }
 function choose(input) {
-  if (!input || mode==='busy') return
+  if (!input || mode==='busy' || editing()) return
   if (!/^image\/(png|jpeg|webp)$/.test(input.type) && !/\.(jpe?g|png|webp)$/i.test(input.name)) {
     fail('请选择 JPG、PNG 或 WebP 格式的照片。')
     return
   }
   file=input
+  settings={...settings,x:0,y:0,zoom:100,tilt:0}
+  dateInfo=null
+  $('tools').hidden=false
+  $('dateSource').textContent='读取日期…'
+  pendingDate=photoDate(input).then(info=>{
+    if (file!==input) return
+    dateInfo=info
+    $('dateSource').textContent=info.source+' · '+dateText()
+    $('dateLabel').textContent=dateText()
+  })
   if (thumb) URL.revokeObjectURL(thumb)
   $('thumb').src=thumb=URL.createObjectURL(file)
   $('viewPhoto').hidden=false
@@ -125,6 +146,7 @@ function resourceProgress(bytes,total,retry) {
   const action=retry?'网络波动，重试 '+retry+'/2':'准备制作资源'
   $('resourceText').textContent=action+(total?' · '+mb(bytes)+' / '+mb(total)+' MB':'…')
   $('resourceBar').value=total ? bytes/total : 0
+  if (editing()) $('loadingDraft').textContent=$('resourceText').textContent
 }
 function preload() {
   if (loading || ready) return
@@ -137,7 +159,7 @@ function preload() {
   $('resourceBar').hidden=false
   resourceProgress(0,0)
   if (!worker) {
-    worker=new Worker('js/resources.js?v=2')
+    worker=new Worker('js/resources.js?v=3')
     worker.onmessage=handleWorker
     worker.onerror=()=>{
       worker.terminate()
@@ -151,7 +173,7 @@ function preload() {
 function downloadFailed() {
   $('resourceText').textContent='资源下载中断，请检查网络'
   $('retry').hidden=false
-  if (mode==='busy') cancel()
+  if (mode==='busy' || editing()) cancel()
 }
 function handleWorker({data:d}) {
   if ('bytes' in d) return resourceProgress(d.bytes,d.total,d.retry)
@@ -161,44 +183,71 @@ function handleWorker({data:d}) {
     ready=true
     $('resourceText').textContent='制作资源已就绪'
     $('resourceBar').hidden=true
-    if (mode==='busy') produce()
+    if (mode==='busy' || editing()) produce()
     return
   }
-  if (d.id!==job) return
+  if (d.id!==job) {d.bitmap?.close();return}
   if (d.error) {
     cancel()
     fail(d.error)
-  } else if (d.jpg) showResult(d)
+  } else if (d.bitmap) {
+    if (editing()) showDraft(d.bitmap)
+    else d.bitmap.close()
+  }
+  else if (d.jpg) showResult(d)
+  else if (editing()) $('loadingDraft').textContent=d.message
   else {
     $('progress').value=d.value
     $('message').textContent=d.message
   }
 }
-function start() {
+function start(preview=false) {
   if (!file) { $('file').click();return }
   if (!window.isSecureContext || !window.OffscreenCanvas || !window.VideoEncoder || !window.DecompressionStream) {
     fail('需要支持 WebGL 2、WebCodecs 的浏览器，请用新版 Chrome 或 Edge 打开 HTTPS 页面。')
     return
   }
   $('error').hidden=true
-  state('busy')
+  if (preview) {
+    movie.pause()
+    openEditor(settings,dateText(),
+      (options,index)=>worker.postMessage({redraw:true,settings:options,index}),
+      (options,make)=>{
+        if (options) {
+          settings=options
+          state(make?'busy':'ready')
+        }
+        if (make) {
+          $('progress').hidden=false
+          $('progress').value=38
+          $('message').textContent='准备导出'
+          worker.postMessage({exportDraft:true,settings})
+        } else {
+          job++
+          worker?.postMessage({cancel:true})
+        }
+      })
+  } else state('busy')
   $('progress').hidden=!ready
   if (!ready) {
-    $('message').textContent='资源就绪后将自动制作'
+    if (preview) $('loadingDraft').textContent='正在下载制作资源…'
+    else $('message').textContent='资源就绪后将自动制作'
     preload()
     return
   }
   produce()
 }
-function produce() {
-  const now=new Date()
-  const date=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('.')
+async function produce() {
+  const id=++job
+  await pendingDate
+  if (id!==job) return
   $('progress').hidden=false
   $('progress').value=1
   $('message').textContent='读取静态画面'
-  worker.postMessage({id:++job,file,date,quality:quality()})
+  worker.postMessage({id,file,date:dateText(),quality:quality(),settings,preview:editing()})
 }
-$('create').onclick=$('again').onclick=start
+$('create').onclick=$('again').onclick=()=>start()
+$('edit').onclick=()=>start(true)
 $('cancel').onclick=cancel
 $('retry').onclick=preload
 window.addEventListener('online',preload)

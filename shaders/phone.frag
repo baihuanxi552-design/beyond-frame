@@ -30,7 +30,7 @@ in vec3 p,n,camera,paint;
 flat in int surface;
 out vec4 rgba;
 uniform mat3 toImage;
-uniform sampler2D picture;
+uniform sampler2D picture, backdrop;
 uniform vec2 resolution;
 float sq(float x){return x*x;}
 float spot(vec2 q,vec2 radii){vec2 v=q/radii;return exp(-dot(v,v));}
@@ -102,7 +102,9 @@ void main(){
         vec2 pos=gl_FragCoord.xy/resolution;
         vec3 uv=toImage*vec3(pos.x*1080.,(1.-pos.y)*1440.,1.);
         vec2 photo=uv.xy/uv.z;
-        C=texture(picture,photo).rgb;
+        vec2 edge=min(photo,1.-photo);
+        float opacity=smoothstep(0.,.009,min(edge.x,edge.y));
+        C=mix(texture(backdrop,vec2(pos.x,1.-pos.y)).rgb,texture(picture,photo).rgb,opacity);
         C=C*(1.-.19*f)+(.022+.08*white)*f*cool;
     } else if(surface==FRONT) C=paint*(.5+shade*.48)+.023*strip+.11*f;
     else if(surface==SELFIE) {

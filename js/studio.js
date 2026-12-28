@@ -13,17 +13,19 @@ function inverse([a,b,c,d,e,f,g,h,i]) {
 }
 
 // One homography for both the OLED and the silhouette above its rim.
-function mapping(row,{subject,w,h}) {
-  const [y,dx,center,s]=subject
+function mapping(row,{subject,w,h},{x:panX,y:panY,zoom,tilt}) {
+  const [y,dx,center,scale,start,angle]=subject
   const {plane,relax,lift}=row
-  const top=y===0 ? -2 : 153
+  const z=zoom/100, s=scale*z
+  const top=680+(start-680)*z+panY
+  const a=angle+tilt*Math.PI/180, c=Math.cos(a), sn=Math.sin(a)
   const near=Math.min(5.46/(.958*s),w*.96/159.55)
   const x=Math.max(near*80,Math.min(dx,w-near*80))
   const m=inverse(plane.map((v,i)=>i<3 ? v*near+x*plane[6+i]
     : i<6 ? -v*near+(y+near*36.92)*plane[i+3] : v))
   const anchor=(m,i)=>m[i]*dx+m[i+1]*y+m[i+2]
   const div=anchor(m,6)
-  const floating=[s,0,540-s*center,0,s,top-s*y,0,0,1]
+  const floating=[c*s,sn*s,540+panX-s*(c*center+sn*y),-sn*s,c*s,top+s*(sn*dx-c*y),0,0,1]
   const t=m.map((v,i)=>v/div*(1-relax)+floating[i]*relax)
   const dy=anchor(m,3)/div*(1-lift)+top*lift-anchor(t,3)
   for (let i=3;i<6;i++) t[i]+=dy*t[i+3]
@@ -38,6 +40,8 @@ async function lettering(date,source) {
   const src=ctx.getImageData(0,0,512,144).data
   const out=new Uint8Array(512*144)
   for (let i=40*512;i<out.length;i++) out[i]=src[i*4]
+  // Save the REDMI glyph outside the editable subtitle strip.
+  for (let y=88;y<118;y++) out.set(out.subarray(y*512+76,y*512+156),y*512+300)
   const centers=[17,44,71,99,121,140,169,191,212,239]
   centers.forEach((center,i)=>{
     const glyph=date[i]==='.' ? 10 : Number(date[i])
@@ -46,6 +50,23 @@ async function lettering(date,source) {
       out[j]=Math.max(out[j],src[(y*512+glyph*28+x)*4])
     }
   })
+  return out
+}
+
+function customLetters(atlas,{title,subtitle}) {
+  const out=atlas.slice()
+  const ctx=new OffscreenCanvas(512,144).getContext('2d',{willReadFrequently:true})
+  function line(value,y,width,height,size) {
+    if (!value) return
+    ctx.font='500 '+size+'px "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
+    ctx.fillStyle='white'
+    ctx.textBaseline='middle'
+    ctx.fillText(value,1,y+height/2,width-2)
+    const pixels=ctx.getImageData(0,y,width,height).data
+    for(let i=0;i<width*height;i++) out[(y+Math.floor(i/width))*512+i%width]=pixels[i*4+3]
+  }
+  line(title,42,462,42,35)
+  line(subtitle,88,256,30,23)
   return out
 }
 
@@ -113,7 +134,7 @@ function program(gl,vs,fs,units) {
   return {use:()=>gl.useProgram(p),u}
 }
 
-export async function createStudio(photo,date,quality,assets) {
+export async function createStudio(photo,date,quality,assets,settings) {
   const canvas=new OffscreenCanvas(1080,1440)
   const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,
     preserveDrawingBuffer:true,powerPreference:'high-performance'})
@@ -163,7 +184,8 @@ export async function createStudio(photo,date,quality,assets) {
   texture(0,photo.w,photo.h,photo.rgb,gl.RGB)
   texture(1,photo.w,photo.h,photo.cut)
   texture(2,1080,1440,photo.bg,gl.RGB)
-  texture(3,512,144,letters,gl.RED)
+  const atlas=texture(3,512,144,letters,gl.RED)
+  const badge=texture(10,1,1,new Uint8Array(4))
   photo.rgb=photo.cut=photo.bg=null
   if (gl.getError()!==gl.NO_ERROR) throw Error('照片超出显卡可用容量，请换用尺寸小一些的照片。')
   let body, phone, lite=quality==='lite'
@@ -171,7 +193,7 @@ export async function createStudio(photo,date,quality,assets) {
     const factor=lite?1:2
     body=target(4,1080*factor,1440*factor,true)
     const shader=lite?frag.replace('300 es','300 es\n#define LIGHT'):frag
-    phone=program(gl,vertex,shader,{picture:0})
+    phone=program(gl,vertex,shader,{picture:0,backdrop:2})
     gl.uniform3f(phone.u.view,0,0,1)
     gl.uniform2f(phone.u.resolution,1080*factor,1440*factor)
   }
@@ -193,7 +215,7 @@ export async function createStudio(photo,date,quality,assets) {
   }
   function timed(i) {
     const r=timeline[i], t=performance.now()
-    drawBody(r,mapping(r,photo))
+    drawBody(r,mapping(r,photo,settings))
     gl.readPixels(540,720,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4))
     return performance.now()-t
   }
@@ -214,11 +236,43 @@ export async function createStudio(photo,date,quality,assets) {
   const full=lite?null:target(8,1080,1440)
   const packed=target(9,270,2160)
   const comp=program(gl,quad,composition,{frame:4,subject:1,bg:2})
-  const glass=program(gl,quad,liquid,{scene:5,letters:3})
+  const glass=program(gl,quad,liquid,{scene:5,letters:3,logo:10})
   const down=program(gl,quad,resize,{src:6})
   const yuv=program(gl,quad,pack,{src:lite?6:8})
+  let lastTitle,lastSubtitle,lastLogo
+  async function update(options) {
+    settings=options
+    const {title,subtitle,logo,logoId}=options
+    if (lastTitle!==title || lastSubtitle!==subtitle) {
+      gl.activeTexture(gl.TEXTURE3)
+      gl.bindTexture(gl.TEXTURE_2D,atlas)
+      const pixels=title||subtitle?customLetters(letters,options):letters
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,144,gl.RED,gl.UNSIGNED_BYTE,pixels)
+      gl.generateMipmap(gl.TEXTURE_2D)
+      lastTitle=title
+      lastSubtitle=subtitle
+    }
+    if (logo && lastLogo!==logoId) {
+      const image=await createImageBitmap(logo)
+      gl.activeTexture(gl.TEXTURE10)
+      gl.bindTexture(gl.TEXTURE_2D,badge)
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
+      gl.generateMipmap(gl.TEXTURE_2D)
+      image.close()
+      lastLogo=logoId
+    }
+    glass.use()
+    gl.uniform1i(glass.u.hasLogo,!!logo)
+    gl.uniform1i(glass.u.customSub,!!subtitle)
+    gl.uniform4f(glass.u.layoutBox,options.size/100,options.width/100,options.left/100,options.down/100)
+    gl.uniform4f(glass.u.optics,options.blur/100,options.bend/100,options.light/100,options.fringe/100)
+    gl.uniform1i(glass.u.clearGlass,options.material==='clear')
+    gl.uniform1i(glass.u.style,options.style)
+    gl.uniform2f(glass.u.snow,options.snow?options.density/100:0,options.speed/100)
+  }
+  await update(settings)
   function render(i) {
-    const r=timeline[i], src=mapping(r,photo)
+    const r=timeline[i], src=mapping(r,photo,settings)
     drawBody(r,src)
     scene.use()
     comp.use()
@@ -228,9 +282,11 @@ export async function createStudio(photo,date,quality,assets) {
     gl.drawArrays(gl.TRIANGLES,0,3)
     final.use()
     glass.use()
-    gl.uniform1f(glass.u.time,r.time)
-    gl.uniform3fv(glass.u.shape,r.shape)
-    gl.uniform4fv(glass.u.lobe,r.lobe)
+    const tag=settings.style===1?timeline[104]:settings.style===2?timeline[18]:r
+    gl.uniform1f(glass.u.time,tag.time)
+    gl.uniform1f(glass.u.seconds,(i===108?94:i)/30)
+    gl.uniform3fv(glass.u.shape,tag.shape)
+    gl.uniform4fv(glass.u.lobe,tag.lobe)
     gl.drawArrays(gl.TRIANGLES,0,3)
     if (!lite) {
       down.use()
@@ -254,11 +310,18 @@ export async function createStudio(photo,date,quality,assets) {
     gl.readPixels(0,0,270,2160,gl.RGBA,gl.UNSIGNED_BYTE,buffer)
     return buffer
   }
-  function cover(i=108,type='image/jpeg') {
+  function paint(i) {
     render(i)
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null)
     gl.blitFramebuffer(0,0,1080,1440,0,0,1080,1440,gl.COLOR_BUFFER_BIT,gl.NEAREST)
-    return canvas.convertToBlob({type,quality:.98})
   }
-  return {frame,cover,lite}
+  function cover() {
+    paint(108)
+    return canvas.convertToBlob({type:'image/jpeg',quality:.98})
+  }
+  function preview(i) {
+    paint(i)
+    return canvas.transferToImageBitmap()
+  }
+  return {frame,cover,lite,update,preview}
 }

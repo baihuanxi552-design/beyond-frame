@@ -8,8 +8,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>越框实况 · 一张照片制作动态照片</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="style.css?v=2">
-  <script type="module" src="js/app.js?v=2"></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script type="module" src="js/app.js?v=3"></script>
 </head>
 <body>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -73,6 +73,10 @@
         <span><b id="pick">选择照片</b><span class="drag"> 或拖放到这里</span><small id="formats">JPG、PNG、WebP</small></span>
         </button>
       </div>
+      <div id="tools" class="row" hidden>
+        <span id="dateSource"></span>
+        <button id="edit"><svg viewBox="0 0 24 24"><path d="M3 7h6m5 0h7M3 17h10m5 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></svg>构图与玻璃胶囊</button>
+      </div>
       <div class="model">
         <img src="assets/pearl.png" alt="流金白手机背面">
         <div><small>手机模型</small><strong>REDMI K100 Pro Max</strong></div>
@@ -105,6 +109,80 @@
       <p class="privacy"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>仅在本机处理，照片不会上传</p>
     </section>
   </main>
+  <dialog id="workbench" aria-labelledby="editorTitle">
+    <div class="row benchTop">
+      <button id="dismiss">取消</button><h2 id="editorTitle">调整实况</h2><button id="apply" disabled>应用</button>
+    </div>
+    <div class="benchBody">
+      <section class="draft">
+        <div class="canvasWrap">
+          <canvas id="preview" width="1080" height="1440" tabindex="0" aria-label="实况构图预览，拖动调整位置，双指或滚轮缩放，方向键微调"></canvas>
+          <span id="loadingDraft" role="status">正在准备预览</span>
+        </div>
+        <div class="row timeline">
+          <button id="watch" aria-label="播放动画"><svg><use href="#play-icon"/></svg></button>
+          <input type="range" min="0" max="107" value="94" aria-label="预览动画进度" id="frame">
+          <button id="front" aria-pressed="true">封面</button>
+          <button id="end" aria-pressed="false">片尾</button>
+        </div>
+      </section>
+      <section class="controls">
+        <div class="tabs" aria-label="调整项目">
+          <button data-pane="placement" aria-pressed="true">构图</button>
+          <button data-pane="capsule">胶囊</button>
+          <button data-pane="wording">内容</button>
+          <button data-pane="effects">光效</button>
+          <button data-pane="weather">下雪</button>
+        </div>
+        <div id="panes">
+          <div id="placement">
+            <div class="row"><strong>人物位置</strong><button id="autoFit">自动构图</button></div>
+            <p>拖动画面移动人物，双指或滚轮缩放。方向键可微调。</p>
+            <label>缩放<input id="zoom" type="range" min="60" max="230"><output></output></label>
+            <label>旋转<input id="tilt" type="range" min="-30" max="30"><output></output></label>
+            <label>水平<input id="x" type="range" min="-540" max="540"><output></output></label>
+            <label>垂直<input id="y" type="range" min="-720" max="720"><output></output></label>
+          </div>
+          <div id="capsule" hidden>
+            <div class="row">
+              <label>样式<select id="style"><option value="0">融合动画</option><option value="1">Logo 胶囊</option><option value="2">日期胶囊</option><option value="3">隐藏</option></select></label>
+              <label>材质<select id="material"><option value="live">实况玻璃</option><option value="clear">通透</option></select></label>
+            </div>
+            <label>大小<input id="size" type="range" min="45" max="130"><output></output></label>
+            <label>宽度<input id="width" type="range" min="70" max="130"><output></output></label>
+            <label>水平<input id="left" type="range" min="-30" max="30"><output></output></label>
+            <label>垂直<input id="down" type="range" min="-82" max="6"><output></output></label>
+          </div>
+          <div id="wording" hidden>
+            <div class="row"><strong>胶囊内容</strong><span id="dateLabel"></span></div>
+            <label>主标题<input id="title" type="text" maxlength="32" placeholder="REDMI K100 Pro Max"></label>
+            <label>副标题<input id="subtitle" type="text" maxlength="20" placeholder="Live"></label>
+            <div class="row logoRow">
+              <span id="logoSample">REDMI</span>
+              <input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+              <button id="pickLogo">导入 Logo</button>
+              <button id="clearLogo">恢复默认</button>
+            </div>
+            <p id="contentNote">融合动画在片尾显示文字和 Logo。留空沿用默认文字。</p>
+          </div>
+          <div id="effects" hidden>
+            <strong>玻璃光效</strong>
+            <label>模糊<input id="blur" type="range" min="0" max="250"><output></output></label>
+            <label>扭曲<input id="bend" type="range" min="0" max="200"><output></output></label>
+            <label>色散<input id="fringe" type="range" min="0" max="100"><output></output></label>
+            <label>高光<input id="light" type="range" min="0" max="200"><output></output></label>
+          </div>
+          <div id="weather" hidden>
+            <label class="row"><strong>飘雪</strong><input type="checkbox" id="snow" role="switch"></label>
+            <label>密度<input id="density" type="range" min="10" max="100"><output></output></label>
+            <label>速度<input id="speed" type="range" min="20" max="200"><output></output></label>
+            <p>雪花会在玻璃胶囊上沿积起薄雪。点击播放查看飘雪和积雪效果。</p>
+          </div>
+        </div>
+        <div class="row benchFoot"><button id="restore">还原全部</button><button id="applyMake" disabled>应用并制作</button></div>
+      </section>
+    </div>
+  </dialog>
   <dialog id="original" aria-label="原图预览">
     <img alt="选中的原图">
     <button id="closeOriginal" aria-label="关闭原图"><svg><use href="#close-icon"/></svg></button>
@@ -114,10 +192,12 @@
     <h3>挑一张照片</h3>
     <p>推荐单人照，头顶、双臂和腰部尽量完整。也可以使用纯色背景的插画。动态照片只读取静态画面。点击选中的照片可放大查看，点击「更换照片」重新选择。</p>
     <p>换图或调整画质时，上次成品仍可播放、下载。新作品制作成功后才会替换它，请提前保存想保留的成品。</p>
+    <h3>调整构图与玻璃胶囊</h3>
+    <p>选图后点「构图与玻璃胶囊」。拖动人物，双指捏合或用滚轮缩放，点「自动构图」复位。切换到「内容」可改文字和 Logo，切换到「下雪」可打开飘雪和积雪。用「封面」和「片尾」检查效果。</p>
     <h3>选择画质</h3>
     <p>自动模式会先试渲染几帧。原画采用两倍宽高采样，轻量保留输出尺寸并简化反光。两档均为 1080 × 1440、30 帧/秒、3.6 秒。</p>
     <h3>保存到相册</h3>
-    <p>画面日期取本机当天。文件名沿用原图名称并加上「越框实况_」。请保留 _MP.jpg 后缀，聊天软件压缩可能丢失动态部分。相册不支持实况时可以下载 MP4。</p>
+    <p>日期优先读取照片里的拍摄日期，其次读取相机文件名，缺失时用制作当天。文件名沿用原图名称并加上「越框实况_」。请保留 _MP.jpg 后缀，聊天软件压缩可能丢失动态部分。相册不支持实况时可以下载 MP4。</p>
     <h3>首次打开</h3>
     <p>页面会自动从本站下载约 37.6 MB 的制作资源。可以同时选图，点击制作后会等资源就绪再开始。下载中断时点「继续下载」，浏览器会复用已缓存的部分。清除站点数据后需要重新下载。</p>
     <p>请用支持 WebGL 2 和 H.264 编码的新版浏览器。制作时请保持页面在前台，关闭页面前记得保存。</p>

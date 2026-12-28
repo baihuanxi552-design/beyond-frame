@@ -61,17 +61,27 @@ async function motionPhoto(cover,video,template) {
     app1(xmp),cover.slice(2),video],{type:'image/jpeg'})
 }
 
-onmessage=async ({data:{photo,date,quality,assets}})=>{
+let studio,files
+async function renderJob({photo,date,quality,assets,settings,preview,redraw,index,exportDraft}) {
   try {
-    progress(36,'加载流金白模型')
+    if (redraw || exportDraft) await studio.update(settings)
+    else {
+      files=assets
+      progress(36,'加载流金白模型')
+      if (quality==='auto') progress(37,'检测设备渲染速度')
+      const {createStudio}=await import(assets.studio)
+      studio=await createStudio(photo,date,quality,assets,settings)
+    }
+    if (preview || redraw) {
+      const bitmap=studio.preview(index??108)
+      postMessage({bitmap},[bitmap])
+      return
+    }
     const config=await encoderConfig()
-    if (quality==='auto') progress(37,'检测设备渲染速度')
-    const {createStudio}=await import(assets.studio)
-    const studio=await createStudio(photo,date,quality,assets)
     const cover=await studio.cover()
-    const video=await encode(studio,config,assets.muxer)
+    const video=await encode(studio,config,files.muxer)
     progress(99,'封装实况照片')
-    const jpg=await motionPhoto(cover,video,assets.motion)
+    const jpg=await motionPhoto(cover,video,files.motion)
     postMessage({cover,lite:studio.lite,video,jpg})
   } catch(e) {
     console.error(e)
@@ -79,3 +89,7 @@ onmessage=async ({data:{photo,date,quality,assets}})=>{
       '渲染或编码失败，请试用轻量画质，或在新版 Chrome 中重试。'})
   }
 }
+
+// Serialize logo decoding, preview draws and export on the same WebGL context.
+let pending=Promise.resolve()
+onmessage=({data})=>{pending=pending.then(()=>renderJob(data))}

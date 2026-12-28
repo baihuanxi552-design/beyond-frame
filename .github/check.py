@@ -11,7 +11,7 @@ import subprocess
 from xml.etree import ElementTree
 
 from PIL import Image, ImageDraw
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from prepare import ROOT, prepare
 
 
@@ -106,7 +106,22 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
       const ext=gl.getExtension('WEBGL_debug_renderer_info')
       return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
     }"""))
-    page.locator('#file').set_input_files(root/'input.png')
+    # Metadata takes priority over a camera filename. Invalid dates use the device date.
+    pick=page.locator('#file')
+    exif=Image.Exif()
+    exif[34665]={36867:'2024:02:29 23:59:00'}
+    for ext in ('jpg','png','webp'):
+        path=root/('IMG_20200101_021345.'+ext)
+        image.save(path,exif=exif)
+        pick.set_input_files(path)
+        expect(page.locator('#dateSource')).to_have_text('拍摄日期 · 2024.02.29')
+    for name,expected in [('MVIMG_20261224_173244.jpg','文件名日期 · 2026.12.24'),
+                          ('IMG_20250229.jpg','制作当天')]:
+        image.save(root/name)
+        pick.set_input_files(root/name)
+        expect(page.locator('#dateSource')).to_contain_text(expected)
+    pick.set_input_files(root/'input.png')
+    expect(page.locator('#dateSource')).to_contain_text('制作当天')
     assert page.locator('#thumb').evaluate("""async img=>{
       await img.decode()
       return getComputedStyle(img).objectFit==='contain' && img.height>=128
@@ -115,7 +130,20 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     assert page.locator('#original').is_visible()
     page.click('#closeOriginal')
     start = perf_counter()
-    page.click('#create')
+    page.click('#edit')
+    expect(page.locator('#apply')).to_be_enabled(timeout=90000)
+    assert page.locator('#workbench').evaluate('el=>el.scrollWidth<=el.clientWidth')
+    page.locator('#preview').press('Shift+ArrowRight')
+    expect(page.locator('#x')).to_have_value('20')
+    page.click('#autoFit')
+    expect(page.locator('#x')).to_have_value('0')
+    page.click('[data-pane=wording]')
+    page.fill('#title','Sample')
+    page.locator('#logoFile').set_input_files(root/'input.png')
+    page.locator('#logoSample img').wait_for()
+    page.click('[data-pane=weather]')
+    page.check('#snow')
+    page.click('#applyMake')
     page.locator('#results:visible,#error:visible').wait_for(timeout=480000)
     assert not page.locator('#error').is_visible(),page.inner_text('#error')
     print('Render time',round(perf_counter()-start,2),'seconds,',page.inner_text('#hint'))
@@ -125,6 +153,11 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
             page.click(selector)
         assert download.value.suggested_filename==expected
         download.value.save_as(root/filename)
+    # Snow forms a continuous bright cap above both separated glass shapes.
+    with Image.open(root/'live.jpg') as cover:
+        for left,right in [(215,235),(470,805)]:
+            band=cover.crop((left,1194,right,1197)).convert('L')
+            assert sum(band.histogram()[222:])>band.width*band.height*.8
     # Selecting another file, changing quality or cancelling must not replace the player.
     def snapshot():
         return page.evaluate("""()=>{

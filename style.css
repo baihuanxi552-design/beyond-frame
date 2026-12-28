@@ -143,3 +143,68 @@ dialog p{color:#716a76;font-size:14px;line-height:1.8;margin-top:8px}
   .model{padding:14px 5px;margin-bottom:14px}
   .subtitle{margin-bottom:18px}
 }
+
+#tools{margin:12px 0 0;flex-wrap:wrap;font-size:12px;color:var(--soft)}
+#edit,#apply,#applyMake{color:var(--rose);font-weight:650;background:#feebf2;padding:10px 14px;border-radius:12px;font-size:14px}
+#workbench{width:min(94vw,942px);max-width:none;max-height:96dvh;padding:0;background:#faf9fc}
+#workbench::backdrop{background:#17141ccc;backdrop-filter:blur(9px)}
+.benchTop{background:white;border-bottom:1px solid var(--line);padding:12px 24px}
+.benchTop h2{font-size:17px}
+#workbench button{min-height:36px;font-size:14px}
+#workbench button:disabled{opacity:.45}
+.benchBody{display:grid;grid-template-columns:1.05fr 1fr;gap:32px;padding:24px;align-items:center}
+.draft{min-width:0}
+.canvasWrap{position:relative;overflow:hidden;border-radius:18px;background:#24232a;margin:auto;aspect-ratio:3/4;width:min(100%,(100dvh - 185px)*.75)}
+#preview{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px}
+#preview:active{cursor:grabbing}
+#loadingDraft{position:absolute;inset:0;display:grid;place-content:center;color:white;background:#24232abf;font-size:14px;text-align:center}
+.timeline{margin:10px auto 0;max-width:440px}
+#watch{width:31px}
+#frame,#panes input[type=range]{flex:1;width:1px;min-width:0;accent-color:var(--rose);margin:0;height:28px}
+.timeline button[aria-pressed]{padding:0 10px;border-radius:11px;color:#595561}
+.timeline button[aria-pressed=true]{background:#fee5ef;color:#cb205d}
+.controls{min-width:0}
+.tabs{display:flex;background:#eae9ef;border-radius:14px;padding:4px;gap:2px}
+.tabs button{flex:1;color:#625d69;border-radius:10px}
+.tabs button[aria-pressed=true]{background:#fff;color:#202027;box-shadow:0 2px 5px #24162415;font-weight:650}
+#panes{padding:18px 18px 14px;margin-top:14px;min-height:285px;border-radius:18px;border:1px solid var(--line);background:white;font-size:14px}
+#panes p{font-size:12px;line-height:1.6;margin:5px 0 9px}
+#panes button,#restore{color:#cc245e}
+#panes label{min-height:42px;display:flex;align-items:center;gap:12px;font-size:13px}
+#panes output{min-width:50px;text-align:right;color:#6d6971;font-variant-numeric:tabular-nums;font-size:12px}
+#panes select,#panes input[type=text]{border:1px solid #e6e3ea;border-radius:9px;background:#f9f8fa;padding:7px;font:inherit;color:inherit;min-width:0}
+#panes input[type=text]{flex:1;cursor:text}
+#panes select{cursor:pointer}
+#panes input[type=checkbox]{accent-color:var(--rose);width:21px;height:21px}
+#dateLabel{color:var(--soft);font-size:12px}
+.logoRow{margin-top:9px;justify-content:flex-start}
+#logoSample{width:44px;height:44px;display:grid;place-items:center;background:#d32d43;color:white;font-size:10px;border-radius:50%;font-weight:650;overflow:hidden}
+#logoSample img{width:100%;height:100%;object-fit:contain;background:white}
+#clearLogo{margin-left:auto}
+.benchFoot{margin-top:16px}
+#workbench #applyMake{background:var(--rose);color:white;min-height:44px;padding:0 24px}
+@media(max-width:760px){
+  #tools{margin-top:7px;font-size:11px;gap:2px}
+  #edit{padding:8px 10px;font-size:13px;gap:4px}
+  #workbench{width:100vw;height:100dvh;max-height:100dvh;border-radius:0;overscroll-behavior:contain}
+  .benchTop{padding:7px 16px;position:sticky;top:0;z-index:3}
+  #apply{padding:6px 16px}
+  .benchBody{display:block;max-width:490px;margin:auto;padding:10px 14px max(12px,env(safe-area-inset-bottom))}
+  .canvasWrap{width:min(100%,max(158px,(100dvh - 460px)*.75))}
+  .timeline{margin:4px auto 7px}
+  #panes{min-height:0;padding:10px 13px;margin-top:8px}
+  #panes label{min-height:37px;gap:7px}
+  #panes p{margin:0 0 4px}
+  #panes select{padding:5px 3px;font-size:12px}
+  #panes .row{gap:5px;flex-wrap:wrap}
+  #workbench button{font-size:13px;min-height:33px}
+  .benchFoot{margin-top:8px}
+}
+@media(max-width:760px) and (max-height:705px){
+  .benchBody{padding-block:4px}
+  .timeline,.benchFoot{margin-block:3px}
+  #panes{padding:6px 11px;margin-top:5px}
+  #panes label{min-height:33px}
+  #panes p{font-size:11px;line-height:1.4}
+  #workbench #applyMake{min-height:36px}
+}

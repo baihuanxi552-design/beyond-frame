@@ -21,6 +21,12 @@ self.cv.then(cv=>{
   combineForeground(alpha,region,peak)
   region.delete()
   const pixel=(x,y)=>alpha[y*w+x]
+  function tightCrop(x) {
+    const mask=new Uint8Array(w*h)
+    for (let j=0;j<h;j++) mask.fill(255,j*w+x,j*w+x+51)
+    const [,head,center,scale,top,angle]=frame(mask,w,h,false)
+    return (head-w/2)*angle>0 && top<0 && Math.abs((head-center)*scale)<150
+  }
   postMessage(pixel(41,45)===255 && pixel(26,18)===255 && pixel(30,22)===255 &&
-    pixel(36,35)===0 && pixel(100,50)===0 && pixel(8,69)===0)
+    pixel(36,35)===0 && pixel(100,50)===0 && pixel(8,69)===0 && tightCrop(5) && tightCrop(64))
 })
