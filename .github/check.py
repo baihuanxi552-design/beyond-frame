@@ -141,9 +141,14 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
       }
     }""")
     start = perf_counter()
+    expect(page.locator('#model input:checked')).to_have_value('k100')
     assert page.locator('#finish span').all_text_contents()==['流金白','黑色','赤霞珠红','追风蓝']
     expect(page.locator('#finish input:checked')).to_have_value('0')
     page.locator('#finish input[value="2"]').check()
+    page.locator('#model input[value=k70]').check()
+    assert page.locator('#finish span').all_text_contents()==['墨羽黑']
+    page.locator('#model input[value=k100]').check()
+    expect(page.locator('#finish input:checked')).to_have_value('2')
     page.click('#edit')
     expect(page.locator('#apply')).to_be_enabled(timeout=90000)
     assert page.locator('#workbench').evaluate('el=>el.scrollWidth<=el.clientWidth')
@@ -161,6 +166,25 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
           const [r,g,b]=document.querySelector('#preview').getContext('2d').getImageData(540,720,1,1).data
           return [r>190 && b>190, r<90 && b<100, r-g>20 && b<150, b-r>38][i]
         }""",arg=i)
+    page.locator('#draftModel input[value=k70]').check()
+    assert page.locator('#draftFinish span').all_text_contents()==['墨羽黑']
+    expect(page.locator('#title')).to_have_attribute('placeholder','REDMI K70')
+    # The K70's flash and basalt panel are both visible at this angle.
+    page.wait_for_function("""()=>{
+      const ctx=document.querySelector('#preview').getContext('2d')
+      return ctx.getImageData(509,420,1,1).data[1]>180 && ctx.getImageData(540,720,1,1).data[2]<65
+    }""")
+    # Both the heavier 50MP OIS and the finer AI CAMERA lettering must survive downsampling.
+    assert page.locator('#preview').evaluate("""canvas=>{
+      const ctx=canvas.getContext('2d')
+      return [270,392].every(y=>{
+        const pixels=ctx.getImageData(600,y,108,28).data
+        return pixels.filter((v,i)=>i%4===1 && v>155).length>130
+      })
+    }""")
+    page.locator('#draftModel input[value=k100]').check()
+    expect(page.locator('#draftFinish input:checked')).to_have_value('3')
+    expect(page.locator('#title')).to_have_attribute('placeholder','REDMI K100 Pro Max')
     page.click('[data-pane=wording]')
     page.fill('#title','Sample')
     page.locator('#logoFile').set_input_files(root/'input.png')

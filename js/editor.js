@@ -2,14 +2,28 @@ const $=id=>document.getElementById(id)
 const dialog=$('workbench'), canvas=$('preview'), frame=$('frame')
 const ctx=canvas.getContext('2d',{alpha:false})
 const pose={x:0,y:0,zoom:100,tilt:0}
-export const defaults={...pose,finish:0,style:0,material:'live',size:100,width:100,left:0,down:0,
+export const defaults={...pose,model:'k100',finish:0,style:0,material:'live',size:100,width:100,left:0,down:0,
   blur:100,bend:100,fringe:0,light:100,snow:false,density:60,speed:100,
   title:'',subtitle:'',logo:null,logoId:0}
-export const finishes=['流金白','黑色','赤霞珠红','追风蓝']
-for (const group of document.querySelectorAll('.finishes')) {
-  group.innerHTML=finishes.map((name,i)=>
-    `<label><input type="radio" name="${group.id}" value="${i}" ${i===0?'checked':''}><span>${name}</span></label>`
-  ).join('')
+const phones={k100:'REDMI K100 Pro Max',k70:'REDMI K70'}
+const colors={k100:['流金白','黑色','赤霞珠红','追风蓝'],k70:['墨羽黑']}
+export const finishLabel=({model,finish})=>model==='k70'?'K70 墨羽黑':colors.k100[finish]
+function radio(group,value,label) {
+  return `<label><input type="radio" name="${group.id}" value="${value}"><span>${label}</span></label>`
+}
+for (const group of document.querySelectorAll('.model')) {
+  group.innerHTML='<strong>机型</strong><div class="segments">'+
+    Object.keys(phones).map(id=>radio(group,id,phones[id])).join('')+'</div>'
+}
+export function syncPhone(model,finish,settings) {
+  const id=settings.model
+  model.querySelector(`input[value="${id}"]`).checked=true
+  if (finish.dataset.model!==id) {
+    finish.dataset.model=id
+    finish.innerHTML=colors[id].map((name,i)=>radio(finish,i,name)).join('')
+  }
+  // Keep the last K100 colour while the single-colour K70 is active.
+  finish.elements[id==='k70'?0:settings.finish].checked=true
 }
 const sliders=[...$('panes').querySelectorAll('input[type=range]')]
 const tabs=[...dialog.querySelectorAll('[data-pane]')]
@@ -35,7 +49,8 @@ function sync() {
     const unit=key==='tilt'?'°':key==='x'||key==='y'?' px':'%'
     control.nextElementSibling.textContent=control.value+unit
   }
-  $('draftFinish').elements[draft.finish].checked=true
+  syncPhone($('draftModel'),$('draftFinish'),draft)
+  $('title').placeholder=phones[draft.model]
   $('snow').checked=draft.snow
   $('density').disabled=$('speed').disabled=!draft.snow
   for (const k of ['material','style','title','subtitle']) {
@@ -101,8 +116,10 @@ for (const tab of tabs) tab.onclick=()=>{
 }
 $('panes').oninput=({target:t})=>{
   if (t.id==='logoFile') return
-  if (t.name==='draftFinish') {
-    draft.finish=Number(t.value)
+  if (t.name==='draftModel' || t.name==='draftFinish') {
+    if (t.name==='draftModel') draft.model=t.value
+    else draft.finish=Number(t.value)
+    sync()
     jump(12)
     return
   }

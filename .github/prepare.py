@@ -28,6 +28,7 @@ SOURCES = {
     'liquid': 'shaders/glass.frag',
     'resize': 'shaders/resize.frag',
     'pack': 'shaders/i420.frag',
+    'k70': 'assets/k70.glb',
 }
 
 

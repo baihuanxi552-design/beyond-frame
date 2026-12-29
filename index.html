@@ -8,8 +8,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>越框实况 · 一张照片制作动态照片</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="style.css?v=5">
-  <script type="module" src="js/app.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script type="module" src="js/app.js?v=6"></script>
 </head>
 <body>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -36,7 +36,7 @@
     <section class="player" id="player" aria-label="实况预览">
       <div class="picture">
         <video id="movie" playsinline muted preload="none" src="assets/demo.mp4" poster="assets/cover.jpg" aria-label="越框实况效果"></video>
-        <img id="poster" src="assets/cover.jpg" alt="流金白手机与越框人物的实况封面" fetchpriority="high">
+        <img id="poster" src="assets/cover.jpg" alt="手机与越框人物的实况封面" fetchpriority="high">
         <button id="surface" aria-label="播放或暂停预览"></button>
         <span class="tag"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke-dasharray=".15 3.34"/><circle cx="12" cy="12" r="6.2"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg><span id="label">实况示例</span></span>
         <button id="expand" aria-label="放大预览"><svg><use href="#expand-icon"/></svg></button>
@@ -80,7 +80,7 @@
         <span id="dateSource"></span>
         <button id="edit"><svg viewBox="0 0 24 24"><path d="M3 7h6m5 0h7M3 17h10m5 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></svg>构图与玻璃胶囊</button>
       </div>
-      <div class="model"><strong>机身配色</strong><small>REDMI K100 Pro Max</small></div>
+      <fieldset id="model" class="model" aria-label="手机型号"></fieldset>
       <fieldset id="finish" class="finishes" aria-label="机身配色"></fieldset>
       <fieldset id="quality">
         <legend>渲染画质</legend>
@@ -145,8 +145,8 @@
             <label>垂直<input id="y" type="range" min="-720" max="720"><output></output></label>
           </div>
           <div id="handset" hidden>
-            <strong>REDMI K100 Pro Max</strong>
-            <p>选择配色查看机身背面，点击播放查看翻转效果。</p>
+            <fieldset id="draftModel" class="model" aria-label="手机型号"></fieldset>
+            <p>切换机型或配色查看背面，点击播放查看翻转效果。</p>
             <fieldset id="draftFinish" class="finishes" aria-label="机身配色"></fieldset>
           </div>
           <div id="capsule" hidden>
@@ -197,7 +197,7 @@
     <div class="row"><h2 id="guideTitle">使用说明</h2><button id="close" aria-label="关闭"><svg><use href="#close-icon"/></svg></button></div>
     <h3>挑一张照片</h3>
     <p>推荐单人照，头顶、双臂和腰部尽量完整。也可以使用纯色背景的插画。动态照片只读取静态画面。点击选中的照片可放大查看，点击「更换照片」重新选择。</p>
-    <p>在「机身配色」里选择颜色，也可以进入调节界面的「机身」查看背面。换图、换色或调整画质时，上次成品仍可播放、下载。新作品制作成功后才会替换它，请提前保存想保留的成品。</p>
+    <p>在「机型」选择 K100 Pro Max 或 K70。K70 仅提供墨羽黑。进入「机身」可查看背面，片尾默认显示所选机型，自定义文字会保留。换图、换机型或调整画质时，上次成品仍可播放、下载。新作品制作成功后才会替换它，请提前保存想保留的成品。</p>
     <h3>调整构图与玻璃胶囊</h3>
     <p>选图后点「构图与玻璃胶囊」。拖动人物，双指捏合或用滚轮缩放，点「自动构图」复位。切换到「内容」可改文字和 Logo，切换到「下雪」可打开飘雪和积雪。用「封面」和「片尾」检查效果。</p>
     <h3>选择画质</h3>
@@ -205,7 +205,7 @@
     <h3>保存到相册</h3>
     <p>日期优先读取照片里的拍摄日期，其次读取相机文件名，缺失时用制作当天。文件名沿用原图名称并加上「越框实况_」。请保留 _MP.jpg 后缀，聊天软件压缩可能丢失动态部分。相册不支持实况时可以下载 MP4。</p>
     <h3>首次打开</h3>
-    <p>页面会自动从本站下载约 37.6 MB 的制作资源。可以同时选图，点击制作后会等资源就绪再开始。下载中断时点「继续下载」，浏览器会复用已缓存的部分。清除站点数据后需要重新下载。</p>
+    <p>页面会自动从本站下载约 38 MB 的制作资源。可以同时选图，点击制作后会等资源就绪再开始。下载中断时点「继续下载」，浏览器会复用已缓存的部分。清除站点数据后需要重新下载。</p>
     <p>请用支持 WebGL 2 和 H.264 编码的新版浏览器。制作时请保持页面在前台，关闭页面前记得保存。</p>
   </dialog>
 </body>

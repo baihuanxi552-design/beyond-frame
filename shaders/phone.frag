@@ -32,7 +32,7 @@ out vec4 rgba;
 uniform mat3 toImage;
 uniform sampler2D picture, backdrop;
 uniform vec2 resolution;
-uniform int finish; // 0 pearl, 1 black, 2 cabernet, 3 blue
+uniform int finish; // K100: 0 pearl, 1 black, 2 cabernet, 3 blue. K70: 4 basalt.
 float sq(float x){return x*x;}
 float spot(vec2 q,vec2 radii){vec2 v=q/radii;return exp(-dot(v,v));}
 float grain(vec2 x){return fract(52.982*fract(dot(floor(x),vec2(.06711056,.00583715))))-.5;}
@@ -40,6 +40,27 @@ float softbox(vec3 R,vec3 D,float power){return pow(max(dot(R,normalize(D)),0.),
 float pill(vec2 q,vec2 ext,float r){
     vec2 d=abs(q)-ext+r;
     return length(max(d,0.))+min(max(d.x,d.y),0.)-r;
+}
+// Directional mineral streaks in panel space. Only the grazing light moves.
+float stone(vec2 t){
+    vec2 i=floor(t),u=fract(t);
+    u=u*u*(3.-2.*u);
+    vec4 h=fract(dot(i,vec2(.1271,.3117))+vec4(0.,.1271,.3117,.4388));
+    h=fract((h*37.3+3.1)*h);
+    return mix(mix(h.x,h.y,u.x),mix(h.z,h.w,u.x),u.y);
+}
+float basalt(vec2 xy){
+    vec2 v=vec2(dot(xy,vec2(.77,.64)),dot(xy,vec2(-.64,.77)));
+    float bed=stone(v*vec2(.062,.27));
+    v.y+=bed*.81+sin(v.x*.14)*.35;
+    float a=stone(v*vec2(.24,2.1));
+#ifdef LIGHT
+    return smoothstep(.43,.84,a*.64+bed*.36);
+#else
+    float b=stone(v*vec2(.77,5.3));
+    float c=stone(v*vec2(1.6,9.6));
+    return smoothstep(.48,.83,a*.34+b*.29+c*.17+bed*.20);
+#endif
 }
 void main(){
     vec3 N=normalize(n), V=normalize(camera), R=reflect(-V,N);
@@ -61,7 +82,9 @@ void main(){
           +.41*exp(-sq((R.x-.56)/.075))+.16*sin(11.*R.x+3.*R.y)+.078*cos(R.y*17.));
 #endif
     vec3 tint=paint;
-    if(finish!=0) {
+    bool k70=finish==4;
+    if(k70) chrome*=.52+.18*f;
+    else if(finish!=0) {
         vec3 metal=finish==1 ? vec3(.33,.35,.38) : finish==2 ? vec3(.63,.33,.38) : vec3(.48,.73,.86);
         // Anodised metal reflects some white light even on a dark frame.
         chrome*=mix(metal,vec3(1.),.21+.17*f);
@@ -86,7 +109,20 @@ void main(){
     }
     vec3 C=tint*shade;
     float noise=grain(gl_FragCoord.xy);
-    if(surface==PEARL||surface==PORCELAIN){
+    if(k70 && surface==PEARL){
+        float d=max(0.,pill(p.xy-vec2(0.,54.56),vec2(32.48,20.68),4.23));
+        float angle=smoothstep(-.26,1.,-p.y/72.+p.x/175.+.56*R.x);
+        float silk=basalt(p.xy);
+        C=tint*(.68+.18*key+.28*angle+.54*white-.44*exp(-d*1.2));
+        C+=vec3(.95,.98,1.)*(silk*(.031+.158*angle+.06*white)+.022*noise+.09*f+.043*strip);
+    } else if(k70 && surface==ISLAND){
+        vec2 q=p.xy-vec2(p.x< -11.525?-21.05:-2.,p.y>54.56?64.:45.12);
+        float sheen=smoothstep(-.38,.54,(p.y-54.)/55.-p.x/83.+.57*R.x);
+        C=tint*(.36+.66*key)+cool*(.14*sheen+.08*f+.062*strip+.09*white);
+        C*=1.-.46*exp(-max(length(q)-8.,0.)*1.24);
+    } else if(k70 && surface==GRILLE){
+        C=tint*(.36+.6*key)+.26*chrome+.13*strip;
+    } else if(surface==PEARL||surface==PORCELAIN){
         float d=max(0.,pill(p.xy-vec2(.1,56.4),vec2(35.5,21.88),10.58));
         float ao=(surface==PEARL)?(.143*exp(-d*1.42)+.044*exp(-d*.28)):0.;
         C=tint*vec3(.989,1.,1.011)*(.736+.185*key+.061*nv+.034*white+.027*R.y-ao);
@@ -122,7 +158,7 @@ void main(){
         }
     } else if(surface==GAP||surface==ANTENNA) C=tint*(.67+.27*key+.09*white)+strip*.105;
     else if(surface==LOGO) C=tint*(.91+.25*R.x+.15*white)+.018*noise;
-    else if(surface==BOSE) C=tint*.72;
+    else if(surface==BOSE) C=tint*(k70 ? .91+.06*white : .72);
     else if(surface==SCREEN) {
         vec2 pos=gl_FragCoord.xy/resolution;
         vec3 uv=toImage*vec3(pos.x*1080.,(1.-pos.y)*1440.,1.);
@@ -133,8 +169,33 @@ void main(){
         C=C*(1.-.19*f)+(.022+.08*white)*f*cool;
     } else if(surface==FRONT) C=paint*(.5+shade*.48)+.023*strip+.11*f;
     else if(surface==SELFIE) {
-        vec2 q=p.xy-vec2(0.,75.03);
+        vec2 q=p.xy-vec2(0.,k70?74.51:75.03);
         C=vec3(.115,.12,.16)+cool*(.53*spot(q-vec2(-.26,.52),vec2(.41,.25))+.18*spot(q+.4,vec2(.46)));
+    } else if(k70 && p.z>5.39){
+        bool left=p.x< -11.525, upper=p.y>54.56;
+        vec2 q=p.xy-vec2(left?-21.05:-2.,upper?64.:45.12);
+        float r=length(q);
+        C=paint*(.61+.36*key);
+        if(surface==FLASH){
+            // Cool and warm halves under a shared ribbed diffuser.
+            float split=smoothstep(-.075,.075,q.x);
+            vec2 u=q-vec2(mix(-1.14,1.14,split),0.);
+            float glint=spot(u-R.xy*.38,vec2(.42,.64));
+            C=mix(vec3(.89,.905,.92),vec3(.91,.834,.737),split);
+            C+=vec3(.045,-.025,-.18)*split*spot(u,vec2(.94,1.1))+.23*glint;
+            C+=.065*cos(2.*atan(u.y+.001,u.x)+R.x*3.)+.023*noise-.12*pow(r/2.43,4.);
+            C-=.095*exp(-sq(q.x/.072));
+        } else if(left || upper){
+            vec2 v=q/(upper?(left?1.:.58):.81);
+            vec2 off=R.xy*.7;
+            C+=vec3(.13,.31,.69)*spot(v-vec2(-.82,.68)-off,vec2(.53,.81));
+            C+=vec3(.31,.5,.83)*spot(v-vec2(.78,-.78)-off*.68,vec2(.46,.36));
+            C+=vec3(.29,.18,.35)*spot(v-vec2(.52,.74)+off*.7,vec2(.43));
+            C+=vec3(.85,.93,1.)*spot(v-vec2(-.62,1.02)-off,vec2(.25,.32));
+            C+=vec3(.05,.11,.25)*exp(-sq((length(v)-1.71)/.17))*max(0.,-v.x*.47);
+        }
+        C+=cool*(.019+.078*spot(q/7.2+vec2(.2,-.72)-R.xy*.83,vec2(1.1,.55))
+                +.074*exp(-sq((r-7.03)/.085))+.046*white+.043*f);
     } else if(p.z>7.01 && p.y>35. && p.x<4.){
         bool left=p.x < -13.6, upper=p.y>56.5;
         vec2 q=p.xy-vec2(left?-22.8:-4.42,upper?65.7:47.28);

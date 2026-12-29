@@ -5,7 +5,7 @@ precision highp sampler2D;
 in vec2 uv;
 out vec4 rgba;
 uniform sampler2D scene, letters, logo;
-uniform float time, seconds;
+uniform float time, seconds, textWidth;
 uniform vec4 layoutBox, optics; // scale, width, offsets / blur, refraction, highlight, dispersion
 uniform vec2 snow;
 uniform bool hasLogo, customSub, clearGlass;
@@ -153,7 +153,7 @@ void main(){
             vec4 mark=hasLogo?textureLod(logo,b/(2.*rad)+.5,0.):vec4(red,1.);
             C=mix(C,mark.rgb,a*badge*mark.a);
             vec2 q=p-vec2(atWidth(shape.x)+149.,0.);
-            q/=min(1.,(atWidth(shape.y)-atWidth(shape.x)-190.)/462.);
+            q/=min(1.,(atWidth(shape.y)-atWidth(shape.x)-190.)/textWidth);
             C=typeOver(C,q-vec2(27.*(1.-ss(78.,91.)),-37.),vec2(0,42),vec2(462,42),ss(77.5,88.));
             C=typeOver(C,q-vec2(24.*(1.-ss(85.,96.)),7.),vec2(0,88),vec2(customSub?256:60,30),.84*ss(83.,94.));
         }

@@ -66,22 +66,29 @@ h1{font-size:clamp(34px,3vw,42px);line-height:1.3;letter-spacing:-.045em;font-we
 #drop>span{max-width:100%}
 #formats{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .model{margin:20px 0 10px;font-size:15px}
-.model small{color:#686571;font-size:13px}
-.finishes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#draftModel{margin:0 0 8px}
+.model .segments{width:78%;max-width:330px}
+.model .segments label{width:38%;min-width:0}
+.model .segments label:first-child{width:62%}
+.model .segments span{width:100%;white-space:nowrap;font-size:13px}
+#panes .model label{min-height:0}
+.finishes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;--phone-height:56px;--caption-gap:6px}
 #finish{margin-bottom:18px}
 .finishes label{position:relative;cursor:pointer}
 .finishes input{position:absolute;inset:0;z-index:1;opacity:0;margin:0;width:100%;height:100%}
-.finishes span{display:grid;justify-items:center;gap:6px;width:100%;padding:10px 0 7px;font-size:13px;color:#585361;background:#ffffffa6;border:1px solid #e3e0e6;border-radius:14px}
-.finishes span::before{content:"";height:56px;aspect-ratio:4/7;background:url(assets/finishes.webp) 0 0/400% 100%;filter:drop-shadow(0 3px 3px #32253828)}
-.finishes label:nth-child(2) span::before{background-position:33.333% 0}
-.finishes label:nth-child(3) span::before{background-position:66.667% 0}
-.finishes label:nth-child(4) span::before{background-position:100% 0}
+.finishes span{display:grid;justify-items:center;gap:var(--caption-gap);width:100%;padding:10px 0 7px;font-size:13px;color:#585361;background:#ffffffa6;border:1px solid #e3e0e6;border-radius:14px}
+.finishes span::before{content:"";height:var(--phone-height);aspect-ratio:4/7;background:url(assets/finishes.webp?v=6) 0 0/500% 100%;filter:drop-shadow(0 3px 3px #32253828)}
+.finishes label:nth-child(2) span::before{background-position:25% 0}
+.finishes label:nth-child(3) span::before{background-position:50% 0}
+.finishes label:nth-child(4) span::before{background-position:75% 0}
+.finishes[data-model=k70] label{grid-column:1/-1}
+.finishes[data-model=k70] span{grid-template-columns:auto auto;justify-content:center;align-items:center;gap:18px}
+.finishes[data-model=k70] span::before{height:calc(var(--phone-height) + 1.5em + var(--caption-gap));background-position:100% 0}
 .finishes input:enabled:hover+span{border-color:#f385a9}
 .finishes input:checked+span{background:#fff1f6;color:#c51d57;font-weight:650;border-color:var(--rose);box-shadow:inset 0 0 0 .5px var(--rose)}
 .finishes input:checked+span::after{content:"✓";position:absolute;top:6px;right:6px;border-radius:50%;width:15px;line-height:15px;text-align:center;font-size:11px;background:var(--rose);color:white}
 .finishes input:focus-visible+span{outline:3px solid #ff8aac;outline-offset:2px}
-#draftFinish{margin-top:16px}
-#draftFinish span::before{height:98px}
+#draftFinish{margin-top:16px;--phone-height:98px}
 fieldset{min-inline-size:0}
 legend{float:left;line-height:42px;font-size:15px;font-weight:600;padding:0}
 .segments{display:flex;float:right;padding:4px;background:#eae9ef;border-radius:13px;width:67%}
@@ -141,14 +148,14 @@ dialog p{color:#716a76;font-size:14px;line-height:1.8;margin-top:8px}
   .art{width:58px;height:49px}#thumb{height:clamp(136px,19svh,204px)}
   #viewPhoto:not([hidden])+#drop{padding:0 12px;font-size:13px}
   #drop>span{max-width:65%}#drop small{font-size:11px;margin-top:2px}
-  .model{margin:12px 0 7px;font-size:14px}.model small{font-size:12px}
-  .finishes{gap:6px}
-  #finish{margin-bottom:11px}
-  .finishes span{font-size:12px;gap:4px;padding:7px 0 5px;border-radius:12px}
-  .finishes span::before{height:42px}
+  .model{margin:9px 0 6px;font-size:14px}
+  .model .segments{width:83%}
+  .model .segments span{font-size:clamp(10px,3.05vw,13px)}
+  .finishes{gap:6px;--phone-height:38px;--caption-gap:3px}
+  #finish{margin-bottom:8px}
+  .finishes span{font-size:12px;padding:6px 0 4px;border-radius:12px}
   .finishes input:checked+span::after{top:4px;right:4px;width:13px;line-height:13px;font-size:10px}
-  #draftFinish{margin:12px 0 8px}
-  #draftFinish span::before{height:clamp(56px,17vw,84px)}
+  #draftFinish{margin:12px 0 8px;--phone-height:clamp(56px,17vw,84px)}
   .segments{width:69%}.segments span{line-height:30px;font-size:13px}
   legend{line-height:38px;font-size:14px}
   #hint{font-size:11px;margin:6px 0 14px}

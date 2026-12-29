@@ -1,10 +1,11 @@
 import {photoDate} from './date.js?v=3'
-import {defaults,finishes,openEditor,showDraft,discardEditor} from './editor.js?v=5'
+import {defaults,syncPhone,finishLabel,openEditor,showDraft,discardEditor} from './editor.js?v=6'
 
 const $=id=>document.getElementById(id)
 const movie=$('movie'), poster=$('poster'), player=$('player'), scrub=$('scrub')
 let file,worker,thumb,result,mode,ready,loading,job=0
 let settings={...defaults}, dateInfo, pendingDate
+syncPhone($('model'),$('finish'),settings)
 const editing=()=>$('workbench').open
 function dateText() {
   const now=new Date()
@@ -90,8 +91,9 @@ function state(next) {
   mode=next
   const busy=next==='busy', done=next==='done'
   $('quality').disabled=busy
+  $('model').disabled=busy
   $('finish').disabled=busy
-  $('finish').elements[settings.finish].checked=true
+  syncPhone($('model'),$('finish'),settings)
   $('edit').disabled=busy
   $('drop').disabled=busy
   $('pick').textContent=busy?'正在制作':file?'更换照片':'选择照片'
@@ -100,7 +102,7 @@ function state(next) {
   $('results').hidden=!result
   $('results').classList.toggle('previous',!done)
   $('label').textContent=result?(done?'我的实况':'上次成品'):'实况示例'
-  $('hint').textContent=done?finishes[settings.finish]+' · '+(result.lite?'轻量':'原画')+' · 1080 × 1440 · 3.6 秒':hints[quality()]
+  $('hint').textContent=done?finishLabel(settings)+' · '+(result.lite?'轻量':'原画')+' · 1080 × 1440 · 3.6 秒':hints[quality()]
 }
 function cancel() {
   if (editing()) {discardEditor();return}
@@ -143,6 +145,10 @@ document.ondragover=e=>{e.preventDefault();if(mode!=='busy')$('drop').classList.
 document.ondragleave=e=>{if(!e.relatedTarget)$('drop').classList.remove('over')}
 document.ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');choose(e.dataTransfer.files[0])}
 $('quality').onchange=()=>state('ready')
+$('model').onchange=e=>{
+  settings.model=e.target.value
+  state('ready')
+}
 $('finish').onchange=e=>{
   settings.finish=Number(e.target.value)
   state('ready')

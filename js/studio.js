@@ -13,16 +13,17 @@ function inverse([a,b,c,d,e,f,g,h,i]) {
 }
 
 // One homography for both the OLED and the silhouette above its rim.
-function mapping(row,{subject,w,h},{x:panX,y:panY,zoom,tilt}) {
+function mapping(row,{subject,w,h},{x:panX,y:panY,zoom,tilt,model}) {
   const [y,dx,center,scale,start,angle]=subject
   const {plane,relax,lift}=row
   const z=zoom/100, s=scale*z
   const top=680+(start-680)*z+panY
   const a=angle+tilt*Math.PI/180, c=Math.cos(a), sn=Math.sin(a)
-  const near=Math.min(5.46/(.958*s),w*.96/159.55)
-  const x=Math.max(near*80,Math.min(dx,w-near*80))
+  const [length,half,up]=model==='k70'?[155.65,78,35.04]:[159.55,80,36.92]
+  const near=Math.min(5.46/(.958*s),w*.96/length)
+  const x=Math.max(near*half,Math.min(dx,w-near*half))
   const m=inverse(plane.map((v,i)=>i<3 ? v*near+x*plane[6+i]
-    : i<6 ? -v*near+(y+near*36.92)*plane[i+3] : v))
+    : i<6 ? -v*near+(y+near*up)*plane[i+3] : v))
   const anchor=(m,i)=>m[i]*dx+m[i+1]*y+m[i+2]
   const div=anchor(m,6)
   const floating=[c*s,sn*s,540+panX-s*(c*center+sn*y),-sn*s,c*s,top+s*(sn*dx-c*y),0,0,1]
@@ -50,7 +51,15 @@ async function lettering(date,source) {
       out[j]=Math.max(out[j],src[(y*512+glyph*28+x)*4])
     }
   })
-  return out
+  // Keep the original K and 0, and use the 7 from the same atlas as the date.
+  const k70=out.slice()
+  for (let y=42;y<84;y++) {
+    const row=y*512
+    k70.fill(0,row+192,row+219)
+    k70.fill(0,row+243,row+512)
+    if (y>=47 && y<81) for (let x=195;x<217;x++) k70[row+x]=src[((y-44)*512+x+4)*4]
+  }
+  return {k100:out,k70}
 }
 
 function customLetters(atlas,{title,subtitle}) {
@@ -139,11 +148,16 @@ export async function createStudio(photo,date,quality,assets,settings) {
   const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,
     preserveDrawingBuffer:true,powerPreference:'high-performance'})
   if (!gl) throw Error('无法启动 WebGL 2，请在支持硬件加速的浏览器中打开。')
-  const [timeline,model,letters,vertex,frag,composition,liquid,resize,pack]=await Promise.all([
-    assets.timeline.text().then(JSON.parse),assets.phone.arrayBuffer(),lettering(date,assets.lettering),
+  const [timeline,letters,vertex,frag,composition,liquid,resize,pack]=await Promise.all([
+    assets.timeline.text().then(JSON.parse),lettering(date,assets.lettering),
     ...['vertex','frag','composition','liquid','resize','pack'].map(f=>assets[f].text())
   ])
-  const mesh=phoneMesh(gl,model)
+  // Upload only the selected handset and retain its VAO for repeat switches.
+  const meshes={}
+  async function handset(id) {
+    return meshes[id]??=phoneMesh(gl,await (id==='k70'?assets.k70:assets.phone).arrayBuffer())
+  }
+  let mesh=await handset(settings.model)
   const ext=gl.getExtension('EXT_texture_filter_anisotropic')
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
   gl.disable(gl.DITHER)
@@ -184,7 +198,7 @@ export async function createStudio(photo,date,quality,assets,settings) {
   texture(0,photo.w,photo.h,photo.rgb,gl.RGB)
   texture(1,photo.w,photo.h,photo.cut)
   texture(2,1080,1440,photo.bg,gl.RGB)
-  const atlas=texture(3,512,144,letters,gl.RED)
+  const atlas=texture(3,512,144,letters[settings.model],gl.RED)
   const badge=texture(10,1,1,new Uint8Array(4))
   photo.rgb=photo.cut=photo.bg=null
   if (gl.getError()!==gl.NO_ERROR) throw Error('照片超出显卡可用容量，请换用尺寸小一些的照片。')
@@ -204,7 +218,7 @@ export async function createStudio(photo,date,quality,assets,settings) {
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     gl.enable(gl.DEPTH_TEST)
     gl.enable(gl.CULL_FACE)
-    gl.uniform1i(phone.u.finish,settings.finish)
+    gl.uniform1i(phone.u.finish,settings.model==='k70'?4:settings.finish)
     gl.uniformMatrix3fv(phone.u.rotation,false,r.rotation)
     gl.uniformMatrix3fv(phone.u.toImage,false,src)
     gl.uniform3fv(phone.u.placement,r.placement)
@@ -240,18 +254,20 @@ export async function createStudio(photo,date,quality,assets,settings) {
   const glass=program(gl,quad,liquid,{scene:5,letters:3,logo:10})
   const down=program(gl,quad,resize,{src:6})
   const yuv=program(gl,quad,pack,{src:lite?6:8})
-  let lastTitle,lastSubtitle,lastLogo
+  let lastTitle,lastSubtitle,lastModel,lastLogo
   async function update(options) {
     settings=options
-    const {title,subtitle,logo,logoId}=options
-    if (lastTitle!==title || lastSubtitle!==subtitle) {
+    const {title,subtitle,logo,logoId,model}=options
+    if (lastModel!==model) mesh=await handset(model)
+    if (lastTitle!==title || lastSubtitle!==subtitle || lastModel!==model) {
       gl.activeTexture(gl.TEXTURE3)
       gl.bindTexture(gl.TEXTURE_2D,atlas)
-      const pixels=title||subtitle?customLetters(letters,options):letters
+      const pixels=title||subtitle?customLetters(letters[model],options):letters[model]
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,144,gl.RED,gl.UNSIGNED_BYTE,pixels)
       gl.generateMipmap(gl.TEXTURE_2D)
       lastTitle=title
       lastSubtitle=subtitle
+      lastModel=model
     }
     if (logo && lastLogo!==logoId) {
       const image=await createImageBitmap(logo)
@@ -263,6 +279,7 @@ export async function createStudio(photo,date,quality,assets,settings) {
       lastLogo=logoId
     }
     glass.use()
+    gl.uniform1f(glass.u.textWidth,model==='k70'&&!title?256:462)
     gl.uniform1i(glass.u.hasLogo,!!logo)
     gl.uniform1i(glass.u.customSub,!!subtitle)
     gl.uniform4f(glass.u.layoutBox,options.size/100,options.width/100,options.left/100,options.down/100)
@@ -277,7 +294,10 @@ export async function createStudio(photo,date,quality,assets,settings) {
     drawBody(r,src)
     scene.use()
     comp.use()
-    gl.uniformMatrix3fv(comp.u.toPhone,false,transpose(r.plane))
+    // Both meshes share the OLED plane. Fit the spill mask to each screen's rounded rim.
+    const k70=settings.model==='k70'
+    const plane=k70?r.plane.map((v,j)=>v*(j<3?159.55/155.65:j<6?74/70.25:1)):r.plane
+    gl.uniformMatrix3fv(comp.u.toPhone,false,transpose(plane))
     gl.uniformMatrix3fv(comp.u.toImage,false,src)
     gl.uniform1f(comp.u.lifted,r.lifted)
     gl.drawArrays(gl.TRIANGLES,0,3)
@@ -286,7 +306,9 @@ export async function createStudio(photo,date,quality,assets,settings) {
     const tag=settings.style===1?timeline[104]:settings.style===2?timeline[18]:r
     gl.uniform1f(glass.u.time,tag.time)
     gl.uniform1f(glass.u.seconds,(i===108?94:i)/30)
-    gl.uniform3fv(glass.u.shape,tag.shape)
+    const t=k70&&!settings.title?Math.max(0,Math.min(1,(tag.time-69)/11)):0
+    const inset=103*t*t*(3-2*t)
+    gl.uniform3f(glass.u.shape,tag.shape[0]+inset,tag.shape[1]-inset,tag.shape[2])
     gl.uniform4fv(glass.u.lobe,tag.lobe)
     gl.drawArrays(gl.TRIANGLES,0,3)
     if (!lite) {
