@@ -141,6 +141,9 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
       }
     }""")
     start = perf_counter()
+    assert page.locator('#finish span').all_text_contents()==['流金白','黑色','赤霞珠红','追风蓝']
+    expect(page.locator('#finish input:checked')).to_have_value('0')
+    page.locator('#finish input[value="2"]').check()
     page.click('#edit')
     expect(page.locator('#apply')).to_be_enabled(timeout=90000)
     assert page.locator('#workbench').evaluate('el=>el.scrollWidth<=el.clientWidth')
@@ -148,6 +151,16 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     expect(page.locator('#x')).to_have_value('20')
     page.click('#autoFit')
     expect(page.locator('#x')).to_have_value('0')
+    page.click('[data-pane=handset]')
+    expect(page.locator('#draftFinish input:checked')).to_have_value('2')
+    expect(page.locator('#frame')).to_have_value('12')
+    # Check the rendered back, not just the state of the colour picker.
+    for i in range(4):
+        page.locator(f'#draftFinish input[value="{i}"]').check()
+        page.wait_for_function("""i=>{
+          const [r,g,b]=document.querySelector('#preview').getContext('2d').getImageData(540,720,1,1).data
+          return [r>190 && b>190, r<90 && b<100, r-g>20 && b<150, b-r>38][i]
+        }""",arg=i)
     page.click('[data-pane=wording]')
     page.fill('#title','Sample')
     page.locator('#logoFile').set_input_files(root/'input.png')
@@ -158,12 +171,18 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.locator('#results:visible,#error:visible').wait_for(timeout=480000)
     assert not page.locator('#error').is_visible(),page.inner_text('#error')
     print('Render time',round(perf_counter()-start,2),'seconds,',page.inner_text('#hint'))
+    expect(page.locator('#finish input:checked')).to_have_value('3')
+    expect(page.locator('#hint')).to_contain_text('追风蓝')
     for selector,filename,expected in [('#mp4','video.mp4','越框实况_input.mp4'),
                                        ('#save','live.jpg','越框实况_input_MP.jpg')]:
         with page.expect_download() as download:
             page.click(selector)
         assert download.value.suggested_filename==expected
         download.value.save_as(root/filename)
+    # The full export must also show the blue back at frame 12.
+    rgb=subprocess.check_output(['ffmpeg','-v','error','-ss','0.4','-i',str(root/'video.mp4'),
+        '-vf','crop=16:16:532:712,scale=1:1,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'])
+    assert rgb[2]>rgb[0]+35
     # Snow forms a continuous bright cap above both separated glass shapes.
     with Image.open(root/'live.jpg') as cover:
         for left,right in [(215,235),(470,805)]:

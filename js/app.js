@@ -1,5 +1,5 @@
 import {photoDate} from './date.js?v=3'
-import {defaults,openEditor,showDraft,discardEditor} from './editor.js?v=3'
+import {defaults,finishes,openEditor,showDraft,discardEditor} from './editor.js?v=5'
 
 const $=id=>document.getElementById(id)
 const movie=$('movie'), poster=$('poster'), player=$('player'), scrub=$('scrub')
@@ -90,6 +90,8 @@ function state(next) {
   mode=next
   const busy=next==='busy', done=next==='done'
   $('quality').disabled=busy
+  $('finish').disabled=busy
+  $('finish').elements[settings.finish].checked=true
   $('edit').disabled=busy
   $('drop').disabled=busy
   $('pick').textContent=busy?'正在制作':file?'更换照片':'选择照片'
@@ -98,7 +100,7 @@ function state(next) {
   $('results').hidden=!result
   $('results').classList.toggle('previous',!done)
   $('label').textContent=result?(done?'我的实况':'上次成品'):'实况示例'
-  $('hint').textContent=done?(result.lite?'轻量':'原画')+' · 1080 × 1440 · 3.6 秒':hints[quality()]
+  $('hint').textContent=done?finishes[settings.finish]+' · '+(result.lite?'轻量':'原画')+' · 1080 × 1440 · 3.6 秒':hints[quality()]
 }
 function cancel() {
   if (editing()) {discardEditor();return}
@@ -141,6 +143,10 @@ document.ondragover=e=>{e.preventDefault();if(mode!=='busy')$('drop').classList.
 document.ondragleave=e=>{if(!e.relatedTarget)$('drop').classList.remove('over')}
 document.ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');choose(e.dataTransfer.files[0])}
 $('quality').onchange=()=>state('ready')
+$('finish').onchange=e=>{
+  settings.finish=Number(e.target.value)
+  state('ready')
+}
 
 function resourceProgress(bytes,total,retry) {
   const mb=n=>(n/1e6).toFixed(1)

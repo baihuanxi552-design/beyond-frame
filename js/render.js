@@ -67,7 +67,7 @@ async function renderJob({photo,date,quality,assets,settings,preview,redraw,inde
     if (redraw || exportDraft) await studio.update(settings)
     else {
       files=assets
-      progress(36,'加载流金白模型')
+      progress(36,'加载手机模型')
       if (quality==='auto') progress(37,'检测设备渲染速度')
       const {createStudio}=await import(assets.studio)
       studio=await createStudio(photo,date,quality,assets,settings)

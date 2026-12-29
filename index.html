@@ -8,8 +8,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>越框实况 · 一张照片制作动态照片</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="style.css?v=4">
-  <script type="module" src="js/app.js?v=4"></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script type="module" src="js/app.js?v=5"></script>
 </head>
 <body>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -80,11 +80,8 @@
         <span id="dateSource"></span>
         <button id="edit"><svg viewBox="0 0 24 24"><path d="M3 7h6m5 0h7M3 17h10m5 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></svg>构图与玻璃胶囊</button>
       </div>
-      <div class="model">
-        <img src="assets/pearl.png" alt="流金白手机背面">
-        <div><small>手机模型</small><strong>REDMI K100 Pro Max</strong></div>
-        <span class="color"><i></i>流金白</span>
-      </div>
+      <div class="model"><strong>机身配色</strong><small>REDMI K100 Pro Max</small></div>
+      <fieldset id="finish" class="finishes" aria-label="机身配色"></fieldset>
       <fieldset id="quality">
         <legend>渲染画质</legend>
         <div class="segments">
@@ -132,6 +129,7 @@
       <section class="controls">
         <div class="tabs" aria-label="调整项目">
           <button data-pane="placement" aria-pressed="true">构图</button>
+          <button data-pane="handset">机身</button>
           <button data-pane="capsule">胶囊</button>
           <button data-pane="wording">内容</button>
           <button data-pane="effects">光效</button>
@@ -145,6 +143,11 @@
             <label>旋转<input id="tilt" type="range" min="-30" max="30"><output></output></label>
             <label>水平<input id="x" type="range" min="-540" max="540"><output></output></label>
             <label>垂直<input id="y" type="range" min="-720" max="720"><output></output></label>
+          </div>
+          <div id="handset" hidden>
+            <strong>REDMI K100 Pro Max</strong>
+            <p>选择配色查看机身背面，点击播放查看翻转效果。</p>
+            <fieldset id="draftFinish" class="finishes" aria-label="机身配色"></fieldset>
           </div>
           <div id="capsule" hidden>
             <div class="row">
@@ -194,7 +197,7 @@
     <div class="row"><h2 id="guideTitle">使用说明</h2><button id="close" aria-label="关闭"><svg><use href="#close-icon"/></svg></button></div>
     <h3>挑一张照片</h3>
     <p>推荐单人照，头顶、双臂和腰部尽量完整。也可以使用纯色背景的插画。动态照片只读取静态画面。点击选中的照片可放大查看，点击「更换照片」重新选择。</p>
-    <p>换图或调整画质时，上次成品仍可播放、下载。新作品制作成功后才会替换它，请提前保存想保留的成品。</p>
+    <p>在「机身配色」里选择颜色，也可以进入调节界面的「机身」查看背面。换图、换色或调整画质时，上次成品仍可播放、下载。新作品制作成功后才会替换它，请提前保存想保留的成品。</p>
     <h3>调整构图与玻璃胶囊</h3>
     <p>选图后点「构图与玻璃胶囊」。拖动人物，双指捏合或用滚轮缩放，点「自动构图」复位。切换到「内容」可改文字和 Logo，切换到「下雪」可打开飘雪和积雪。用「封面」和「片尾」检查效果。</p>
     <h3>选择画质</h3>

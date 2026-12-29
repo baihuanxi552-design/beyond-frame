@@ -204,6 +204,7 @@ export async function createStudio(photo,date,quality,assets,settings) {
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     gl.enable(gl.DEPTH_TEST)
     gl.enable(gl.CULL_FACE)
+    gl.uniform1i(phone.u.finish,settings.finish)
     gl.uniformMatrix3fv(phone.u.rotation,false,r.rotation)
     gl.uniformMatrix3fv(phone.u.toImage,false,src)
     gl.uniform3fv(phone.u.placement,r.placement)

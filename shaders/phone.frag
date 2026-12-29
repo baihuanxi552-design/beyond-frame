@@ -32,6 +32,7 @@ out vec4 rgba;
 uniform mat3 toImage;
 uniform sampler2D picture, backdrop;
 uniform vec2 resolution;
+uniform int finish; // 0 pearl, 1 black, 2 cabernet, 3 blue
 float sq(float x){return x*x;}
 float spot(vec2 q,vec2 radii){vec2 v=q/radii;return exp(-dot(v,v));}
 float grain(vec2 x){return fract(52.982*fract(dot(floor(x),vec2(.06711056,.00583715))))-.5;}
@@ -59,30 +60,54 @@ void main(){
     vec3 chrome=mix(cool,warm,.59+.31*R.y)*(.38+.12*R.y+.21*R.z+.30*key+strip+white*.5+light*.38
           +.41*exp(-sq((R.x-.56)/.075))+.16*sin(11.*R.x+3.*R.y)+.078*cos(R.y*17.));
 #endif
-    vec3 C=paint*shade;
+    vec3 tint=paint;
+    if(finish!=0) {
+        vec3 metal=finish==1 ? vec3(.33,.35,.38) : finish==2 ? vec3(.63,.33,.38) : vec3(.48,.73,.86);
+        // Anodised metal reflects some white light even on a dark frame.
+        chrome*=mix(metal,vec3(1.),.21+.17*f);
+        if(surface==PEARL) {
+            vec3 low=finish==1 ? vec3(.123,.137,.155) : finish==2 ? vec3(.30,.145,.17) : vec3(.20,.365,.445);
+            vec3 high=finish==1 ? vec3(.36,.38,.405) : finish==2 ? vec3(.66,.41,.46) : vec3(.71,.90,1.);
+            float sweep=smoothstep(-.51,.72,p.y/132.-p.x/116.+.19*R.x+.07*R.y);
+            tint=mix(low,high,sweep);
+            if(finish==3) {
+                // Fine ordered checks follow the back panel as it turns.
+                vec2 weave=cos(p.xy*2.83);
+                tint+=.022*weave.x*weave.y*(1.-sweep)*smoothstep(.32,.87,nv);
+            }
+        } else if(surface==ISLAND || surface==GRILLE) {
+            tint=metal+(.085+(p.y-56.)*.006-p.x*.002+.045*R.x);
+        } else if(surface==RAIL || surface==EDGE || surface==PORCELAIN || (surface==RED && finish!=1)) {
+            tint=metal;
+        } else if(surface==ANTENNA || surface==STEEL) tint=metal*.64;
+        else if(surface==GAP) tint=metal*.29;
+        else if(surface==LOGO) tint=mix(metal,vec3(.96),.58);
+        else if(surface==BOSE) tint=metal*.38;
+    }
+    vec3 C=tint*shade;
     float noise=grain(gl_FragCoord.xy);
     if(surface==PEARL||surface==PORCELAIN){
         float d=max(0.,pill(p.xy-vec2(.1,56.4),vec2(35.5,21.88),10.58));
         float ao=(surface==PEARL)?(.143*exp(-d*1.42)+.044*exp(-d*.28)):0.;
-        C=paint*vec3(.989,1.,1.011)*(.736+.185*key+.061*nv+.034*white+.027*R.y-ao);
+        C=tint*vec3(.989,1.,1.011)*(.736+.185*key+.061*nv+.034*white+.027*R.y-ao);
         C+=.032*strip+(.014*noise)+.065*white+.092*f;
         if(surface==PORCELAIN) C=mix(C,chrome,.31);
     } else if(surface==RAIL || surface==STEEL || surface==EDGE || surface==RED){
 #ifdef LIGHT
-        C=paint*(.58+.23*key+.13*R.z);
+        C=tint*(.58+.23*key+.13*R.z);
 #else
-        C=paint*(.50+.115*N.y+.102*key+.085*R.z+strip*.53+.41*white+.19*light-.077*cos(R.x*7.));
+        C=tint*(.50+.115*N.y+.102*key+.085*R.z+strip*.53+.41*white+.19*light-.077*cos(R.x*7.));
         C+=vec3(.14*exp(-sq((R.y+.34)/.086))+.105*exp(-sq((R.x-.89)/.064)));
 #endif
-        if(surface==EDGE) C=mix(C,chrome+.18,.78);
+        if(surface==EDGE) C=mix(C,chrome+(finish==0 ? .18 : .085),.78);
         if(surface==RAIL) C+=.075*smoothstep(-.7,1.,N.x)+.02*noise;
-        if(surface==RED) C=paint*(.61+.26*key+.18*shade)+.15*white+.12*strip;
+        if(surface==RED) C=tint*(.61+.26*key+.18*shade)+.15*white+.12*strip;
     } else if(surface==CHROME) C=chrome;
     else if(surface==ISLAND||surface==GRILLE){
         vec2 q=p.xy-vec2(17.16,56.69);
         float dist=length(q);
         float az=atan(q.y,q.x);
-        C=paint*vec3(.998,1.008,1.018)*(.835+.110*key+.033*R.y+.019*R.x+.059*white)+.088*strip+.037*noise;
+        C=tint*vec3(.998,1.008,1.018)*(.835+.110*key+.033*R.y+.019*R.x+.059*white)+.088*strip+.037*noise;
         C+=.066*spot(p.xy-vec2(-28,71),vec2(28,24));
         if(surface==GRILLE) {
 #ifdef LIGHT
@@ -95,9 +120,9 @@ void main(){
             C-=.093*exp(-abs(dist-11.5)*1.64);
             C-=.025*exp(-sq((p.x-19.)/22.));
         }
-    } else if(surface==GAP||surface==ANTENNA) C=paint*(.67+.27*key+.09*white)+strip*.105;
-    else if(surface==LOGO) C=paint*(.91+.25*R.x+.15*white)+.018*noise;
-    else if(surface==BOSE) C=paint*.72;
+    } else if(surface==GAP||surface==ANTENNA) C=tint*(.67+.27*key+.09*white)+strip*.105;
+    else if(surface==LOGO) C=tint*(.91+.25*R.x+.15*white)+.018*noise;
+    else if(surface==BOSE) C=tint*.72;
     else if(surface==SCREEN) {
         vec2 pos=gl_FragCoord.xy/resolution;
         vec3 uv=toImage*vec3(pos.x*1080.,(1.-pos.y)*1440.,1.);

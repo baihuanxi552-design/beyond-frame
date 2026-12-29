@@ -35,7 +35,7 @@ def prepare(site):
     data = site/'data'
     data.mkdir(parents=True, exist_ok=True)
     public = ['index.html', 'style.css', 'mark.svg', 'js/app.js', 'js/resources.js','js/date.js','js/editor.js',
-              'assets/cover.jpg', 'assets/demo.mp4', 'assets/pearl.png']
+              'assets/cover.jpg', 'assets/demo.mp4', 'assets/finishes.webp']
     for path in [ROOT/name for name in public] + list((ROOT/'lib').glob('*LICENSE*')) + [
             ROOT/'lib/Apache-2.0.txt', ROOT/'lib/onnxruntime-ThirdPartyNotices.txt']:
         dest = site/path.relative_to(ROOT)

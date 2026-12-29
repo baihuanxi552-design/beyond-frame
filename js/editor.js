@@ -2,9 +2,15 @@ const $=id=>document.getElementById(id)
 const dialog=$('workbench'), canvas=$('preview'), frame=$('frame')
 const ctx=canvas.getContext('2d',{alpha:false})
 const pose={x:0,y:0,zoom:100,tilt:0}
-export const defaults={...pose,style:0,material:'live',size:100,width:100,left:0,down:0,
+export const defaults={...pose,finish:0,style:0,material:'live',size:100,width:100,left:0,down:0,
   blur:100,bend:100,fringe:0,light:100,snow:false,density:60,speed:100,
   title:'',subtitle:'',logo:null,logoId:0}
+export const finishes=['流金白','黑色','赤霞珠红','追风蓝']
+for (const group of document.querySelectorAll('.finishes')) {
+  group.innerHTML=finishes.map((name,i)=>
+    `<label><input type="radio" name="${group.id}" value="${i}" ${i===0?'checked':''}><span>${name}</span></label>`
+  ).join('')
+}
 const sliders=[...$('panes').querySelectorAll('input[type=range]')]
 const tabs=[...dialog.querySelectorAll('[data-pane]')]
 let draft,send,finish,index,waiting,dirty,started,animation,logoTicket=0
@@ -29,6 +35,7 @@ function sync() {
     const unit=key==='tilt'?'°':key==='x'||key==='y'?' px':'%'
     control.nextElementSibling.textContent=control.value+unit
   }
+  $('draftFinish').elements[draft.finish].checked=true
   $('snow').checked=draft.snow
   $('density').disabled=$('speed').disabled=!draft.snow
   for (const k of ['material','style','title','subtitle']) {
@@ -89,10 +96,16 @@ $('end').onclick=()=>jump(107)
 for (const tab of tabs) tab.onclick=()=>{
   pane(tab.dataset.pane)
   if (tab.dataset.pane==='wording') jump(107)
+  else if (tab.dataset.pane==='handset') jump(12)
   else if (tab.dataset.pane==='placement') jump(108)
 }
 $('panes').oninput=({target:t})=>{
   if (t.id==='logoFile') return
+  if (t.name==='draftFinish') {
+    draft.finish=Number(t.value)
+    jump(12)
+    return
+  }
   draft[t.id]=t.type==='checkbox'?t.checked:t.type==='range'||t.id==='style'?Number(t.value):t.value
   sync()
   if (['zoom','x','y','tilt'].includes(t.id)) jump(108)
@@ -105,7 +118,7 @@ $('restore').onclick=()=>{
   draft={...defaults}
   sync()
   displayLogo()
-  jump(108)
+  jump($('handset').hidden?108:12)
 }
 $('pickLogo').onclick=()=>$('logoFile').click()
 $('clearLogo').onclick=()=>{
