@@ -43,6 +43,25 @@ def check(jpg, mp4):
     print('Validated JPEG + matching H.264 clip, 1080 x 1440, 108 frames at 30 fps.')
 
 
+def model_data(name):
+    raw = (ROOT/'assets'/name).read_bytes()
+    doc = json.loads(raw[20:20+int.from_bytes(raw[12:16], 'little')])
+    return doc, {m['name']:m['primitives'] for m in doc['meshes']}
+
+
+# In the shared phone coordinates +Y is the receiver end. GLB units are metres.
+doc, meshes = model_data('meizu.glb')
+for name in ('USB-C', 'Tongue', 'Speaker', '3.5 mm', 'Headphone rim'):
+    for part in meshes[name]:
+        bounds = doc['accessors'][part['attributes']['POSITION']]
+        assert bounds['max'][1] < -.079, f'{name} must be on the bottom edge'
+
+# The shaders use material indices, including on the curved edges of each part.
+doc, meshes = model_data('k70.glb')
+assert {p['material'] for p in meshes['1.3 mm glass deco']} == {4}
+assert {p['material'] for p in meshes['Matte aluminium']} == {2}
+
+
 with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     # A synthetic test card exercises the solid background path without personal photos.
     root = Path(tmp)

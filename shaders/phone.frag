@@ -30,6 +30,7 @@ in vec3 p,n,camera,paint;
 flat in int surface;
 out vec4 rgba;
 uniform mat3 toImage;
+uniform mat3 rotation;
 uniform sampler2D picture, backdrop;
 uniform vec2 resolution;
 uniform int finish; // K100: 0 pearl, 1 black, 2 cabernet, 3 blue. K70: 4 basalt.
@@ -61,6 +62,12 @@ float basalt(vec2 xy){
     float c=stone(v*vec2(1.6,9.6));
     return smoothstep(.48,.83,a*.34+b*.29+c*.17+bed*.20);
 #endif
+}
+float glassLight(vec3 R){
+    float u=dot(R,vec3(.80,-.60,0.))+.056;
+    float panel=smoothstep(-.019,-.004,u)*(1.-smoothstep(.0,.127,u))*smoothstep(.42,.92,R.z);
+    float side=dot(R,vec3(.64,.77,0.));
+    return panel+.44*exp(-sq((side+.35)/.082))+.38*exp(-sq((u-.84)/.085));
 }
 void main(){
     vec3 N=normalize(n), V=normalize(camera), R=reflect(-V,N);
@@ -237,9 +244,29 @@ void main(){
         C+=vec3(.95,.98,1.)*(silk*(.031+.158*angle+.06*white)+.022*noise+.09*f+.043*strip);
     } else if(k70 && surface==ISLAND){
         vec2 q=p.xy-vec2(p.x< -11.525?-21.05:-2.,p.y>54.56?64.:45.12);
-        float sheen=smoothstep(-.38,.54,(p.y-54.)/55.-p.x/83.+.57*R.x);
-        C=tint*(.36+.66*key)+cool*(.14*sheen+.08*f+.062*strip+.09*white);
-        C*=1.-.46*exp(-max(length(q)-8.,0.)*1.24);
+        // Trace the tinted backing through the rounded glass, including the lens seats.
+        vec3 ray=transpose(rotation)*refract(-V,N,1./1.52);
+        vec2 shift=ray.xy*(p.z-4.1)/max(.4,-ray.z);
+        float edge=-pill(p.xy+shift-vec2(0.,54.56),vec2(32.31,20.51),4.05);
+        float seat=max(0.,length(q+shift)-8.12);
+        float fresnel=.043+.957*pow(1.-nv,5.);
+        vec3 backing=tint*(.72+.3*key)*(1.-.64*exp(-seat*1.45));
+        backing+=cool*(.074*exp(-sq((edge-.66)/.24))+.027*exp(-sq((seat-.47)/.2)));
+        // A softbox reflected across the face and a narrow rim on the curved sides.
+        float box=glassLight(R);
+        float rim=exp(-sq((R.y-.58)/.22))+.8*exp(-sq((R.x+.72)/.19));
+        float side=dot(R,vec3(.64,.77,0.));
+        float fill=exp(-sq((side-.31)/.14))+.72*exp(-sq((side+.47)/.11));
+        vec3 reflected=cool*(.068+.24*white+.24*rim+1.67*box+.54*fill)+.15*max(0.,R.y);
+        C=backing+reflected*min(.52,sqrt(fresnel))*(1.-.46*exp(-seat*.88));
+        float bevel=1.-smoothstep(.32,.89,-pill(p.xy-vec2(0.,54.56),vec2(32.31,20.51),4.05));
+        vec3 polish=cool*(.16+.23*rim+.135*fill+.16*white+.16*key);
+        C=mix(C,polish,bevel*smoothstep(4.19,4.72,p.z)*.61);
+    } else if(k70 && (surface==RAIL || surface==RED)){
+        // Bead-blasted aluminium: broad, low-contrast light and body-fixed grain.
+        float satin=softbox(R,vec3(-.52,.85,.92),2.)+.65*softbox(R,vec3(.9,-.4,.6),2.);
+        float grit=grain((p.xy+p.z*vec2(1.09,-.98))*7.)*.6+noise*.4;
+        C=tint*(.46+.31*key+.28*satin+.12*N.y+.12*f)+.043*grit;
     } else if(k70 && surface==GRILLE){
         C=tint*(.36+.6*key)+.26*chrome+.13*strip;
     } else if(surface==PEARL||surface==PORCELAIN){
@@ -314,7 +341,7 @@ void main(){
             C+=vec3(.85,.93,1.)*spot(v-vec2(-.62,1.02)-off,vec2(.25,.32));
             C+=vec3(.05,.11,.25)*exp(-sq((length(v)-1.71)/.17))*max(0.,-v.x*.47);
         }
-        C+=cool*(.019+.078*spot(q/7.2+vec2(.2,-.72)-R.xy*.83,vec2(1.1,.55))
+        C+=cool*(.019+.094*glassLight(R)+.078*spot(q/7.2+vec2(.2,-.72)-R.xy*.83,vec2(1.1,.55))
                 +.074*exp(-sq((r-7.03)/.085))+.046*white+.043*f);
     } else if(p.z>7.01 && p.y>35. && p.x<4.){
         bool left=p.x < -13.6, upper=p.y>56.5;
