@@ -27,7 +27,7 @@ export function syncPhone(model,finish,settings) {
 }
 const sliders=[...$('panes').querySelectorAll('input[type=range]')]
 const tabs=[...dialog.querySelectorAll('[data-pane]')]
-let draft,send,finish,index,waiting,dirty,started,animation,logoTicket=0
+let draft,send,finish,index,waiting,dirty,started,animation,settle,logoTicket=0
 const pointers=new Map()
 const bound=(n,min,max)=>Math.min(max,Math.max(min,n))
 
@@ -77,7 +77,15 @@ function repaint() {
   if (waiting) {dirty=true;return}
   waiting=true
   dirty=false
-  send(draft,index)
+  send(draft,index,!!(started || settle))
+}
+// Render moving geometry cheaply, then restore the exact frame when input stops.
+function moving() {
+  if (!started) {
+    clearTimeout(settle)
+    settle=setTimeout(()=>{settle=0;repaint()},140)
+  }
+  repaint()
 }
 function seek(n) {
   index=n
@@ -87,6 +95,8 @@ function seek(n) {
 }
 function stop() {
   cancelAnimationFrame(animation)
+  clearTimeout(settle)
+  settle=0
   started=0
   $('watch').setAttribute('aria-label','播放动画')
   $('watch').querySelector('use').setAttribute('href','#play-icon')
@@ -98,22 +108,24 @@ function jump(n) {
 }
 function tick(now) {
   const n=Math.min(107,Math.max(0,Math.floor((now-started)*.03)))
+  if (n===107) {jump(107);return}
   if (index!==n) {seek(n);repaint()}
-  if (n<107) animation=requestAnimationFrame(tick)
-  else stop()
+  animation=requestAnimationFrame(tick)
 }
 $('watch').onclick=()=>{
-  if (started) {stop();return}
+  if (started) {jump(index);return}
+  stop()
   started=performance.now()-(index>=107?0:index*1000/30)
   $('watch').setAttribute('aria-label','暂停动画')
   $('watch').querySelector('use').setAttribute('href','#pause-icon')
   animation=requestAnimationFrame(tick)
 }
-frame.oninput=()=>jump(+frame.value)
+frame.oninput=()=>{stop();seek(+frame.value);moving()}
 $('front').onclick=()=>jump(108)
 $('end').onclick=()=>jump(107)
 for (const tab of tabs) tab.onclick=()=>{
   pane(tab.dataset.pane)
+  if (started) return
   if (tab.dataset.pane==='wording') jump(107)
   else if (tab.dataset.pane==='handset') jump(12)
   else if (tab.dataset.pane==='placement') jump(108)
@@ -126,16 +138,26 @@ $('panes').oninput=({target:t})=>{
       if (!draft.logo) displayLogo()
     } else draft.finish={...draft.finish,[draft.model]:Number(t.value)}
     sync()
-    jump(12)
+    if (!started) seek(12)
+    repaint()
     return
   }
   draft[t.id]=t.type==='checkbox'?t.checked:t.type==='range'||t.id==='style'?Number(t.value):t.value
   sync()
-  if (['zoom','x','y','tilt'].includes(t.id)) jump(108)
-  else if (['title','subtitle'].includes(t.id)) jump(107)
+  if (['zoom','x','y','tilt'].includes(t.id)) previewPose()
+  else if (['title','subtitle'].includes(t.id)) previewContent()
   else repaint()
 }
-$('autoFit').onclick=()=>{Object.assign(draft,pose);sync();jump(108)}
+function previewPose() {
+  if (!started && index<55) seek(108)
+  moving()
+}
+function previewContent() {
+  // The cover and early frames of the fusion style show the date.
+  if (!started && draft.style===0 && (index===108 || index<94)) seek(107)
+  repaint()
+}
+$('autoFit').onclick=()=>{Object.assign(draft,pose);sync();previewPose()}
 $('restore').onclick=()=>{
   logoTicket++
   draft={...defaults}
@@ -148,7 +170,7 @@ $('clearLogo').onclick=()=>{
   draft.logo=null
   draft.logoId=++logoTicket
   displayLogo()
-  jump(107)
+  previewContent()
 }
 $('logoFile').onchange=async e=>{
   const file=e.target.files[0]
@@ -170,7 +192,7 @@ $('logoFile').onchange=async e=>{
     draft.logoId=ticket
     displayLogo()
     sync()
-    jump(107)
+    previewContent()
   } catch {
     if (ticket===logoTicket) $('contentNote').textContent='无法读取 Logo，请选用 PNG、JPG 或 WebP。'
   } finally {
@@ -189,7 +211,7 @@ function move(a,b,factor) {
   draft.y=bound(Math.round(b.y-(a.y-draft.y)*k),-720,720)
   draft.zoom=zoom
   sync()
-  jump(108)
+  previewPose()
 }
 function point(e) {
   const r=canvas.getBoundingClientRect()

@@ -167,24 +167,34 @@ void main(){
             if(time<40.&&p.x<atWidth(shape.x)+18.)cx=mix(atWidth(lobe.x),cx,ss(34.,40.));
             vec2 bulge=vec2(p.x-cx,p.y);
             vec2 bend=bulge*vec2(.071,-.082)-N*(18.*bevel+4.*exp(-h/30.));
-            vec2 at=pos+bend*zoom*optics.y;
+            float refraction=optics.y-1.;
+            vec2 at=pos+bend*zoom*(optics.y+max(0.,refraction)*1.5);
+            // The backdrop is already soft. Vary the glass haze as well as its sampling radius.
+            float haze=optics.x-1.;
+            float radius=(3.55+bevel*2.8)*(optics.x+4.*sq(max(0.,haze)))*(clearGlass?.3:1.+frost*3.);
             vec3 b=sampleScene(at)*.22;
             for(int i=0;i<14;i++){
                 float a=float(i)*2.39996;
                 vec2 disc=vec2(cos(a),sin(a))*sqrt(float(i)+.5)*.267;
-                b+=sampleScene(at+disc*(3.55+bevel*2.8)*optics.x*(clearGlass?.3:1.+frost*3.))*(.78/14.);
+                b+=sampleScene(at+disc*radius)*(.78/14.);
             }
             if(optics.w>0.){
-                vec2 shift=N*optics.w*(1.+8.*bevel);
+                vec2 shift=N*optics.w*(2.+18.*bevel);
                 b.rb=mix(b.rb,vec2(sampleScene(at+shift).r,sampleScene(at-shift).b),.65);
+                // Split the rim reflection even where the scene has no sharp edges.
+                float split=exp(-sq((h-3.)/2.5))-.7*exp(-sq((h-8.)/3.5));
+                b+=vec3(.32,-.09,-.32)*split*optics.w*dot(N,vec2(.6,.8));
             }
             float rim=exp(-sq((h-.84)/.92));
             float fresnel=pow(abs(N.y),3.);
             float highlight=.12+.55*fresnel+.18*max(0.,-N.y*N.x*2.);
             float caustic=exp(-sq((h-19.)/5.35))*.038*smoothstep(-.65,.91,N.y);
-            vec3 glass=mix(b,vec3(.96,.955,1.),(clearGlass?.025:.112)+.055*bevel+.035*sq(p.y/80.));
-            glass+=optics.z*(caustic+.017*exp(-sq((h-12.)/14.))+.018*max(-p.y/80.,0.));
-            glass=mix(glass,vec3(1.),min(1.,(rim*highlight+.036*bevel)*optics.z));
+            float tint=(clearGlass?.025:.112)+.055*bevel+.035*sq(p.y/80.);
+            vec3 glass=mix(b,vec3(.96,.955,1.),max(0.,tint+haze*(clearGlass?.065:.105)));
+            glass+=refraction*.14*(exp(-sq((h-8.)/6.))-.65*exp(-sq((h-22.)/10.)))*N.y;
+            float light=optics.z*optics.z;
+            glass+=light*(caustic+.017*exp(-sq((h-12.)/14.))+.018*max(-p.y/80.,0.));
+            glass=mix(glass,vec3(1.),min(1.,(rim*highlight+.036*bevel)*light));
             if(frost>0.) glass=frozen(glass*.94,p,h);
             C=mix(C,glass,1.-smoothstep(-.42,.42,d));
         }

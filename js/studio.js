@@ -213,6 +213,8 @@ export async function createStudio(photo,date,quality,assets,settings) {
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)
       throw Error('显存不足，请选择轻量画质并关闭其他应用。')
     return {
+      w,h,
+      bind(){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex)},
       use(){gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,w,h)},
       drop(){gl.deleteFramebuffer(fbo);gl.deleteTexture(tex);if(z)gl.deleteRenderbuffer(z)}
     }
@@ -224,18 +226,19 @@ export async function createStudio(photo,date,quality,assets,settings) {
   const badge=texture(10,1,1,new Uint8Array(4))
   photo.rgb=photo.cut=photo.bg=null
   if (gl.getError()!==gl.NO_ERROR) throw Error('照片超出显卡可用容量，请换用尺寸小一些的照片。')
-  let body, phone, lite=quality==='lite'
+  let body, phone, smallBody, smallScene, lite=quality==='lite'
   function setup() {
     const factor=lite?1:2
     body=target(4,1080*factor,1440*factor,true)
     const shader=lite?frag.replace('300 es','300 es\n#define LIGHT'):frag
     phone=program(gl,vertex,shader,{picture:0,backdrop:2})
     gl.uniform3f(phone.u.view,0,0,1)
-    gl.uniform2f(phone.u.resolution,1080*factor,1440*factor)
   }
-  function drawBody(r,src) {
-    body.use()
+  function drawBody(r,src,surface=body) {
+    surface.use()
+    surface.bind()
     phone.use()
+    gl.uniform2f(phone.u.resolution,surface.w,surface.h)
     gl.clearColor(0,0,0,0)
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     gl.enable(gl.DEPTH_TEST)
@@ -315,29 +318,55 @@ export async function createStudio(photo,date,quality,assets,settings) {
     gl.uniform2f(glass.u.snow,options.snow?options.density/100:0,options.speed/100)
   }
   await update(settings)
-  function render(i) {
+  function drawScene(i,quick) {
+    if (quick && !smallBody) {
+      smallBody=target(4,540,720,true)
+      smallScene=target(5,540,720)
+    }
     const r=timeline[i], src=mapping(r,photo,settings)
-    drawBody(r,src)
-    scene.use()
+    drawBody(r,src,quick?smallBody:body)
+    const surface=quick?smallScene:scene
+    surface.use()
+    surface.bind()
     comp.use()
     // Fit the spill mask to each screen's rounded rim.
-    const {length,width,title}=phones[settings.model]
+    const {length,width}=phones[settings.model]
     const plane=settings.model==='k100'?r.plane:r.plane.map((v,j)=>v*(j<3?159.55/length:j<6?74/width:1))
     gl.uniformMatrix3fv(comp.u.toPhone,false,transpose(plane))
     gl.uniformMatrix3fv(comp.u.toImage,false,src)
     gl.uniform1f(comp.u.lifted,r.lifted)
     gl.drawArrays(gl.TRIANGLES,0,3)
+  }
+  // Only these controls change the photo and phone beneath the glass.
+  let sceneKey,previous
+  function render(i,quick=false) {
+    const {model,finish,x,y,zoom,tilt,instant}=settings
+    const key=[i,model,finish[model],x,y,zoom,tilt,instant,quick].join()
+    if (key!==sceneKey) drawScene(i,quick)
+    // Redraw both the old and new capsule, including its shadow and filter taps.
+    // Snow covers the entire frame, including the first frame after disabling it.
+    const local=!quick && key===sceneKey && !previous.snow && !settings.snow
+    if (local) {
+      const a=163-1440*previous.down/100, b=163-1440*settings.down/100
+      const bottom=Math.floor(Math.min(a,b))-200, top=Math.ceil(Math.max(a,b))+200
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(0,bottom*h/1440,w,(top-bottom)*h/1440)
+    }
+    sceneKey=key
+    previous=settings
     final.use()
+    if (quick) gl.viewport(0,0,540,720)
     glass.use()
-    const tag=settings.style===1 || settings.style===4?timeline[104]:settings.style===2?timeline[18]:r
+    const tag=settings.style===1 || settings.style===4?timeline[104]:settings.style===2?timeline[18]:timeline[i]
     gl.uniform1f(glass.u.time,tag.time)
     gl.uniform1f(glass.u.seconds,(i===108?94:i)/30)
     const t=settings.title || settings.style===4?0:Math.max(0,Math.min(1,(tag.time-69)/11))
-    const inset=(462-title)*.5*t*t*(3-2*t)
+    const inset=(462-phones[model].title)*.5*t*t*(3-2*t)
     gl.uniform3f(glass.u.shape,tag.shape[0]+inset,tag.shape[1]-inset,tag.shape[2])
     gl.uniform4fv(glass.u.lobe,tag.lobe)
     gl.drawArrays(gl.TRIANGLES,0,3)
-    if (!lite) {
+    if (local) gl.disable(gl.SCISSOR_TEST)
+    if (!lite && !quick) {
       down.use()
       half.use()
       gl.uniform1i(down.u.src,6)
@@ -359,17 +388,17 @@ export async function createStudio(photo,date,quality,assets,settings) {
     gl.readPixels(0,0,270,2160,gl.RGBA,gl.UNSIGNED_BYTE,buffer)
     return buffer
   }
-  function paint(i) {
-    render(i)
+  function paint(i,quick=false) {
+    render(i,quick)
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null)
-    gl.blitFramebuffer(0,0,1080,1440,0,0,1080,1440,gl.COLOR_BUFFER_BIT,gl.NEAREST)
+    gl.blitFramebuffer(0,0,quick?540:1080,quick?720:1440,0,0,1080,1440,gl.COLOR_BUFFER_BIT,quick?gl.LINEAR:gl.NEAREST)
   }
   function cover() {
     paint(108)
     return canvas.convertToBlob({type:'image/jpeg',quality:.98})
   }
-  function preview(i) {
-    paint(i)
+  function preview(i,quick) {
+    paint(i,quick)
     return canvas.transferToImageBitmap()
   }
   return {frame,cover,lite,update,preview}

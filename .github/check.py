@@ -175,6 +175,43 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.click('#edit')
     expect(page.locator('#apply')).to_be_enabled(timeout=90000)
     assert page.locator('#workbench').evaluate('el=>el.scrollWidth<=el.clientWidth')
+    # Input alone must change the original canvas before pointer release or Apply.
+    page.click('[data-pane=effects]')
+    page.evaluate("""()=>{
+      const ctx=document.querySelector('#preview').getContext('2d')
+      const pixels=()=>ctx.getImageData(0,1150,1080,250).data
+      const initial=pixels()
+      window.adjust=(id,value)=>{
+        const el=document.getElementById(id)
+        el.value=value
+        el.dispatchEvent(new Event('input',{bubbles:true}))
+      }
+      window.changed=()=>pixels().filter((v,i)=>Math.abs(v-initial[i])>10).length
+    }""")
+    for key,default,limit in [('blur',100,250),('bend',100,200),('fringe',0,100),('light',100,200)]:
+        page.evaluate('([id,v])=>adjust(id,v)',[key,limit])
+        page.wait_for_function('()=>changed()>3000')
+        page.evaluate('([id,v])=>adjust(id,v)',[key,default])
+        page.wait_for_function('()=>changed()===0')
+    page.click('[data-pane=capsule]')
+    page.evaluate("adjust('down',-70)")
+    page.wait_for_function('()=>changed()>3000')
+    page.evaluate("adjust('down',0)")
+    page.wait_for_function('()=>changed()===0')
+    page.click('#watch')
+    page.wait_for_function("()=>document.querySelector('#frame').valueAsNumber<40")
+    page.evaluate("""()=>{
+      document.querySelector('[data-pane=placement]').click()
+      adjust('zoom',120)
+      document.querySelector('[data-pane=wording]').click()
+      adjust('title','Live')
+    }""")
+    expect(page.locator('#watch')).to_have_attribute('aria-label','暂停动画')
+    page.click('#watch')
+    page.evaluate("()=>{adjust('title','');adjust('zoom',100)}")
+    page.click('[data-pane=placement]')
+    page.wait_for_function('()=>changed()===0')
+    print('Verified live glass controls, capsule movement and editing during playback.')
     page.locator('#preview').press('Shift+ArrowRight')
     expect(page.locator('#x')).to_have_value('20')
     page.click('#autoFit')

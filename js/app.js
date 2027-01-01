@@ -1,5 +1,5 @@
 import {photoDate} from './date.js?v=3'
-import {defaults,syncPhone,finishLabel,openEditor,showDraft,discardEditor} from './editor.js?v=8'
+import {defaults,syncPhone,finishLabel,openEditor,showDraft,discardEditor} from './editor.js?v=9'
 
 const $=id=>document.getElementById(id)
 const movie=$('movie'), poster=$('poster'), player=$('player'), scrub=$('scrub')
@@ -224,7 +224,7 @@ function start(preview=false) {
   if (preview) {
     movie.pause()
     openEditor(settings,dateText(),
-      (options,index)=>worker.postMessage({redraw:true,settings:options,index}),
+      (options,index,quick)=>worker.postMessage({redraw:true,settings:options,index,quick}),
       (options,make)=>{
         if (options) {
           settings=options

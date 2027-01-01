@@ -62,7 +62,7 @@ async function motionPhoto(cover,video,template) {
 }
 
 let studio,files
-async function renderJob({photo,date,quality,assets,settings,preview,redraw,index,exportDraft}) {
+async function renderJob({photo,date,quality,assets,settings,preview,redraw,index,quick,exportDraft}) {
   try {
     if (redraw || exportDraft) await studio.update(settings)
     else {
@@ -73,7 +73,7 @@ async function renderJob({photo,date,quality,assets,settings,preview,redraw,inde
       studio=await createStudio(photo,date,quality,assets,settings)
     }
     if (preview || redraw) {
-      const bitmap=studio.preview(index??108)
+      const bitmap=studio.preview(index??108,quick)
       postMessage({bitmap},[bitmap])
       return
     }
