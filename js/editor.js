@@ -2,12 +2,13 @@ const $=id=>document.getElementById(id)
 const dialog=$('workbench'), canvas=$('preview'), frame=$('frame')
 const ctx=canvas.getContext('2d',{alpha:false})
 const pose={x:0,y:0,zoom:100,tilt:0}
-export const defaults={...pose,model:'k100',finish:0,style:0,material:'live',size:100,width:100,left:0,down:0,
+export const defaults={...pose,model:'k100',finish:{k100:0,k70:0,mi17:0,leica:0,meizu:0},style:0,material:'live',instant:false,frost:65,size:100,width:100,left:0,down:0,
   blur:100,bend:100,fringe:0,light:100,snow:false,density:60,speed:100,
   title:'',subtitle:'',logo:null,logoId:0}
-const phones={k100:'REDMI K100 Pro Max',k70:'REDMI K70'}
-const colors={k100:['流金白','黑色','赤霞珠红','追风蓝'],k70:['墨羽黑']}
-export const finishLabel=({model,finish})=>model==='k70'?'K70 墨羽黑':colors.k100[finish]
+const phones={k100:'REDMI K100 Pro Max',k70:'REDMI K70',mi17:'Xiaomi 17 Ultra',leica:'Xiaomi 17 Ultra 徕卡版',meizu:'魅族 16th Plus'}
+const colors={k100:['流金白','黑色','赤霞珠红','追风蓝'],k70:['墨羽黑'],
+  mi17:['星空绿','冷烟紫','白色','黑色'],leica:['黑色','米白色','黑银色'],meizu:['远山白','静夜黑','极光蓝']}
+export const finishLabel=({model,finish})=>({k100:'',k70:'K70 ',mi17:'17 Ultra ',leica:'17 Ultra 徕卡版 ',meizu:'魅族 16th Plus '})[model]+colors[model][finish[model]]
 function radio(group,value,label) {
   return `<label><input type="radio" name="${group.id}" value="${value}"><span>${label}</span></label>`
 }
@@ -22,8 +23,7 @@ export function syncPhone(model,finish,settings) {
     finish.dataset.model=id
     finish.innerHTML=colors[id].map((name,i)=>radio(finish,i,name)).join('')
   }
-  // Keep the last K100 colour while the single-colour K70 is active.
-  finish.elements[id==='k70'?0:settings.finish].checked=true
+  finish.elements[settings.finish[id]].checked=true
 }
 const sliders=[...$('panes').querySelectorAll('input[type=range]')]
 const tabs=[...dialog.querySelectorAll('[data-pane]')]
@@ -51,17 +51,21 @@ function sync() {
   }
   syncPhone($('draftModel'),$('draftFinish'),draft)
   $('title').placeholder=phones[draft.model]
+  $('instant').checked=draft.instant
+  $('frostRow').hidden=draft.material!=='frost'
   $('snow').checked=draft.snow
   $('density').disabled=$('speed').disabled=!draft.snow
   for (const k of ['material','style','title','subtitle']) {
     if ($(k).value!==String(draft[k])) $(k).value=draft[k]
   }
   $('contentNote').textContent=['融合动画在片尾显示文字和 Logo。留空沿用默认文字。','文字和 Logo 将始终显示。',
-    '日期胶囊仅显示日期。请选择融合动画或 Logo 胶囊以显示文字。','已隐藏胶囊，请在「胶囊」中切换样式。'][draft.style]
+    '日期胶囊仅显示日期。请选择融合动画或 Logo 胶囊以显示文字。','已隐藏胶囊，请在「胶囊」中切换样式。',
+    '照片会随唱片旋转，也可导入 Logo 替换盘心。音柱跟随动画律动，导出无声。'][draft.style]
 }
 function displayLogo() {
   const box=$('logoSample')
-  box.textContent='REDMI'
+  box.dataset.model=draft.model
+  box.textContent=draft.model==='mi17'?'mi':draft.model==='leica'?'Leica':draft.model==='meizu'?'MEIZU':'REDMI'
   if (!draft.logo) return
   const img=new Image()
   img.alt='自定义 Logo'
@@ -117,8 +121,10 @@ for (const tab of tabs) tab.onclick=()=>{
 $('panes').oninput=({target:t})=>{
   if (t.id==='logoFile') return
   if (t.name==='draftModel' || t.name==='draftFinish') {
-    if (t.name==='draftModel') draft.model=t.value
-    else draft.finish=Number(t.value)
+    if (t.name==='draftModel') {
+      draft.model=t.value
+      if (!draft.logo) displayLogo()
+    } else draft.finish={...draft.finish,[draft.model]:Number(t.value)}
     sync()
     jump(12)
     return
@@ -187,7 +193,8 @@ function move(a,b,factor) {
 }
 function point(e) {
   const r=canvas.getBoundingClientRect()
-  return {x:(e.clientX-r.left)*1080/r.width-540,y:(e.clientY-r.top)*1440/r.height-680}
+  const x=(e.clientX-r.left)*1080/r.width-540,y=(e.clientY-r.top)*1440/r.height
+  return draft.instant?{x:x/.75,y:(y-80)/.75-680}:{x,y:y-680}
 }
 canvas.onpointerdown=e=>{
   if (e.button!==0 || pointers.size>=2) return

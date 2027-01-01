@@ -4,8 +4,9 @@ precision highp int;
 precision highp sampler2D;
 in vec2 uv;
 out vec4 rgba;
-uniform sampler2D scene, letters, logo;
-uniform float time, seconds, textWidth;
+uniform sampler2D scene, letters, logo, album;
+uniform float time, seconds, textWidth, frost;
+uniform int brand;
 uniform vec4 layoutBox, optics; // scale, width, offsets / blur, refraction, highlight, dispersion
 uniform vec2 snow;
 uniform bool hasLogo, customSub, clearGlass;
@@ -85,6 +86,60 @@ vec3 cap(vec3 base,vec2 p,float d,float zoom) {
     white+=.046*noiseAt(floor(p*zoom));
     return mix(base*(1.-.22*slope*exp(-sq((d+lip+1.7)/3.6))),white,coverage);
 }
+// Branching ice grows inward from the glass edge, anchored to the capsule.
+vec3 frozen(vec3 base,vec2 p,float h){
+    vec2 tile=floor(p/38.);
+    float crystal=0.;
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+        vec2 cell=tile+vec2(x,y);
+        float seed=noiseAt(cell);
+        vec2 q=p-(cell+.5+vec2(seed,noiseAt(cell.yx+13.))*.74)*38.;
+        float angle=atan(q.y,q.x+.001)+seed*5.;
+        float a=mod(angle+pi/6.,pi/3.)-pi/6.;
+        float r=length(q),along=r*cos(a),across=abs(r*sin(a));
+        float rib=abs(mod(along-.65*across,6.)-3.)+.11*across;
+        float line=1.-smoothstep(.16,1.45,min(across,rib));
+        crystal=max(crystal,line*(1.-smoothstep(5.,23.+seed*16.,r)));
+    }
+    float grit=noiseAt(floor(p));
+    float edge=1.-smoothstep(0.,12.+50.*frost,h+8.*drift(p.x/19.)+6.*grit);
+    vec3 ice=vec3(.76,.89,1.)+.19*grit+.22*crystal;
+    return mix(base,ice,edge*(.44+.46*crystal)+.065*frost);
+}
+
+// Grooves, a rotating centre label and a bank of seven silent level bars.
+vec3 record(vec3 base,vec2 p){
+    vec2 q=p-vec2(atWidth(shape.x)+88.,0.);
+    float r=length(q);
+    if(r<68.){
+        float a=seconds*2.35;
+        vec2 v=mat2(cos(a),-sin(a),sin(a),cos(a))*q;
+        float arc=cos(2.*atan(q.y,q.x+.001)-.33*sin(a)-.7);
+        float gleam=pow(abs(arc),9.);
+        vec3 vinyl=vec3(.056,.05,.085)+vec3(.19,.21,.26)*gleam;
+        vinyl+=.024*cos(r*2.42)+.13*exp(-sq((r-60.)/.85));
+        vinyl+=vec3(.11,.035,.049)*exp(-sq((r-35.)/3.));
+        vec2 dims=vec2(textureSize(album,0));
+        vec3 label=textureLod(album,.5+v/63.*min(dims.x,dims.y)/dims,2.).rgb;
+        if(hasLogo){
+            vec4 custom=textureLod(logo,.5+v/63.,1.);
+            label=mix(vec3(.93,.41,.54),custom.rgb,custom.a);
+        }
+        vinyl=mix(vinyl,label,1.-smoothstep(30.8,31.9,r));
+        vinyl=mix(vinyl,vec3(.09),1.-smoothstep(2.6,3.6,r));
+        base=mix(base*(.63+.37*smoothstep(61.,68.,r)),vinyl,1.-smoothstep(61.,62.,r));
+    }
+    vec2 b=p-vec2(atWidth(shape.y)-102.,0.);
+    float i=round(b.x/13.);
+    if(abs(i)<=3.){
+        float pulse=sin(10.*seconds+i*1.29)+.55*sin(5.*seconds-i*1.7);
+        float height=(.95-.09*abs(i))*(24.+13.*pulse);
+        float d=length(vec2(b.x-i*13.,max(0.,abs(b.y)-height)));
+        base*=.78+.22*smoothstep(3.5,7.,d);
+        base=mix(base,vec3(1.),1.-smoothstep(3.25,4.35,d));
+    }
+    return base;
+}
 void main(){
     vec2 pos=vec2(uv.x,1.-uv.y)*size;
     float zoom=layoutBox.x;
@@ -117,7 +172,7 @@ void main(){
             for(int i=0;i<14;i++){
                 float a=float(i)*2.39996;
                 vec2 disc=vec2(cos(a),sin(a))*sqrt(float(i)+.5)*.267;
-                b+=sampleScene(at+disc*(3.55+bevel*2.8)*optics.x*(clearGlass?.3:1.))*(.78/14.);
+                b+=sampleScene(at+disc*(3.55+bevel*2.8)*optics.x*(clearGlass?.3:1.+frost*3.))*(.78/14.);
             }
             if(optics.w>0.){
                 vec2 shift=N*optics.w*(1.+8.*bevel);
@@ -130,6 +185,7 @@ void main(){
             vec3 glass=mix(b,vec3(.96,.955,1.),(clearGlass?.025:.112)+.055*bevel+.035*sq(p.y/80.));
             glass+=optics.z*(caustic+.017*exp(-sq((h-12.)/14.))+.018*max(-p.y/80.,0.));
             glass=mix(glass,vec3(1.),min(1.,(rim*highlight+.036*bevel)*optics.z));
+            if(frost>0.) glass=frozen(glass*.94,p,h);
             C=mix(C,glass,1.-smoothstep(-.42,.42,d));
         }
         if(snow.x>0. && p.y<0. && abs(d)<22.) C=cap(C,p,d,zoom);
@@ -150,10 +206,14 @@ void main(){
             float rad=45.*(.65+.35*a+.045*exp(-sq((time-74.)/2.6)));
             float badge=1.-smoothstep(rad-.6,rad+.6,length(b));
             vec3 red=mix(vec3(.824,.167,.274),vec3(1.),glyph(b*(45./rad)+vec2(40,15),vec2(300,88),vec2(80,30),0.));
+            if(brand!=0) red=mix(brand==3?vec3(.015,.608,.901):brand==1?vec3(1.,.41,0.):vec3(.85,.035,.02),vec3(1.),
+                glyph(b*(45./rad)+vec2(40,26),vec2(300,88),vec2(80,52),0.));
             vec4 mark=hasLogo?textureLod(logo,b/(2.*rad)+.5,0.):vec4(red,1.);
-            C=mix(C,mark.rgb,a*badge*mark.a);
-            vec2 q=p-vec2(atWidth(shape.x)+149.,0.);
-            q/=min(1.,(atWidth(shape.y)-atWidth(shape.x)-190.)/textWidth);
+            if(style==4) C=record(C,p);
+            else C=mix(C,mark.rgb,a*badge*mark.a);
+            vec2 q=p-vec2(atWidth(shape.x)+(style==4?172.:149.),0.);
+            float reserved=style==4?338.:190.;
+            q/=min(1.,(atWidth(shape.y)-atWidth(shape.x)-reserved)/textWidth);
             C=typeOver(C,q-vec2(27.*(1.-ss(78.,91.)),-37.),vec2(0,42),vec2(462,42),ss(77.5,88.));
             C=typeOver(C,q-vec2(24.*(1.-ss(85.,96.)),7.),vec2(0,88),vec2(customSub?256:60,30),.84*ss(83.,94.));
         }

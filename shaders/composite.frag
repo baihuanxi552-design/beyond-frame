@@ -6,11 +6,14 @@ in vec2 uv;
 uniform sampler2D frame, subject, bg;
 uniform mat3 toImage, toPhone;
 uniform float lifted;
+uniform bool instant;
 out vec4 rgba;
 void main() {
     vec2 st=vec2(uv.x,1.-uv.y);
     vec2 pos=st*vec2(1080.,1440.);
-    vec4 body=texture(frame,uv);
+    // Fit the whole animation into the print window, leaving space for the caption.
+    if(instant) pos=(pos-vec2(135.,80.))/.75;
+    vec4 body=texture(frame,vec2(pos.x/1080.,1.-pos.y/1440.));
     vec3 field=texture(bg,st).rgb;
     field*=1.-.135*dot(st-.5,st-.5);
     vec3 C=mix(field,body.rgb,body.a);
@@ -36,6 +39,21 @@ void main() {
             // The same homography drives the screen and spill layer, so no doubled edge.
             C=mix(C,inside,edge);
         }
+    }
+    if(instant){
+        vec2 point=st*vec2(1080.,1440.);
+        vec2 edge=abs(point-vec2(540.,720.))-vec2(467.,639.);
+        vec2 window=abs(point-vec2(540.,620.))-vec2(441.,517.);
+        float outer=length(max(edge,0.))+min(max(edge.x,edge.y),0.)-43.;
+        float inner=length(max(window,0.))+min(max(window.x,window.y),0.)-23.;
+        // A beveled glass print with an inset photo and a deep lower border.
+        float band=exp(-pow(abs((point.x+.48*point.y-650.)/230.),2.));
+        vec3 printColor=mix(field,vec3(.968,.974,1.),.36+.12*band);
+        printColor+=.24*exp(-abs(outer+1.4)/1.2)+.13*exp(-abs(inner-1.)/1.5);
+        printColor+=.075*exp(-abs(outer+9.)/4.);
+        vec3 outside=field*(.82-.29*exp(-max(outer,0.)/13.));
+        vec3 frameColor=mix(printColor,outside,smoothstep(-.6,.6,outer));
+        C=mix(C*(1.-.25*exp(-abs(inner)/5.)),frameColor,smoothstep(-.6,.6,inner));
     }
     rgba=vec4(C,1.);
 }

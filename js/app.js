@@ -1,5 +1,5 @@
 import {photoDate} from './date.js?v=3'
-import {defaults,syncPhone,finishLabel,openEditor,showDraft,discardEditor} from './editor.js?v=6'
+import {defaults,syncPhone,finishLabel,openEditor,showDraft,discardEditor} from './editor.js?v=8'
 
 const $=id=>document.getElementById(id)
 const movie=$('movie'), poster=$('poster'), player=$('player'), scrub=$('scrub')
@@ -150,7 +150,7 @@ $('model').onchange=e=>{
   state('ready')
 }
 $('finish').onchange=e=>{
-  settings.finish=Number(e.target.value)
+  settings.finish={...settings.finish,[settings.model]:Number(e.target.value)}
   state('ready')
 }
 

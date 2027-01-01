@@ -81,6 +81,126 @@ void main(){
     vec3 chrome=mix(cool,warm,.59+.31*R.y)*(.38+.12*R.y+.21*R.z+.30*key+strip+white*.5+light*.38
           +.41*exp(-sq((R.x-.56)/.075))+.16*sin(11.*R.x+3.*R.y)+.078*cos(R.y*17.));
 #endif
+    // Meizu 16th Plus: curved glass, central dual camera and six-LED ring.
+    if(finish>=12 && surface!=SCREEN && surface!=SELFIE){
+        bool snow=finish==12, blue=finish==14;
+        vec3 metal=snow?vec3(.81,.82,.84):blue?vec3(.035,.38,.71):vec3(.235,.24,.26);
+        vec3 C=paint*(.72+.22*key);
+        if(surface==PEARL){
+            float sweep=smoothstep(-.76,.63,p.y/160.-p.x/175.+.34*R.x);
+            vec3 base=snow?mix(vec3(.843,.86,.886),vec3(.986),sweep):
+                blue?mix(vec3(.008,.49,.426),vec3(.018,.431,.94),smoothstep(-82.,85.,p.y+R.x*16.)):
+                mix(vec3(.047,.051,.064),vec3(.152,.163,.186),sweep);
+            if(blue) base.g+=.166*exp(-sq((p.y+12.)/56.));
+            float d=pill(p.xy-vec2(0.,53.56),vec2(5.25,10.95),5.25);
+            float band=exp(-sq((p.x/49.+p.y/126.+R.x*1.6-.36)/.27));
+            C=base*(.86+.14*nv-.39*exp(-1.3*max(d,0.)))+
+              cool*(.057*band+.16*strip+.18*white+.23*f+.005*grain(gl_FragCoord.xy));
+        } else if(surface==RAIL || surface==EDGE || surface==ANTENNA){
+            C=metal*(.32+shade)+chrome*.17;
+            if(surface==EDGE) C=mix(C,chrome,.6);
+            if(surface==ANTENNA) C*=.71;
+        } else if(surface==CHROME || surface==STEEL) C=chrome;
+        else if(surface==FRONT) C=(snow?vec3(.961):vec3(.049,.049,.061))+.11*f+.054*strip;
+        else if(surface==LOGO) C=vec3(snow?.49:.83)+.1*R.x+.09*white;
+        else if(surface==FLASH){
+            vec2 q=p.xy-vec2(0.,35.55);
+            float a=atan(q.y,q.x);
+            C=vec3(.68+.23*cos(2.*a+R.x*3.));
+            C=mix(C,vec3(1.,.884,.603),smoothstep(.57,.77,-cos(6.*a)));
+        } else if(p.z>3.8){
+            vec2 q=p.xy-vec2(0.,p.y>53.56?59.26:47.86);
+            C+=cool*(.031+.06*white+.075*strip+.068*exp(-sq((length(q)-2.85)/.12)));
+            C+=vec3(.09,.38,.89)*spot(q+vec2(.59,-.37)-R.xy*.62,vec2(.39,.75));
+            C+=vec3(.45,.74,1.)*spot(q-vec2(.57,-.32)+R.xy*.39,vec2(.26,.44));
+        }
+        rgba=vec4(clamp(C,0.,1.),1.);
+        return;
+    }
+    // 17 Ultra: green, purple, white, black, then Leica black, ivory and black/silver.
+    if(finish>=5 && surface!=SCREEN && surface!=FRONT && surface!=SELFIE){
+        bool leica=finish>=9;
+        vec3 base=finish==5?vec3(.035,.295,.27):finish==6?vec3(.826,.765,.862):
+                  finish==7?vec3(.934,.932,.927):finish==8?vec3(.164,.17,.186):
+                  finish==9?vec3(.098,.111,.132):finish==10?vec3(.859,.831,.801):vec3(.112,.11,.13);
+        vec3 frame=finish==11?vec3(.93,.925,.91):mix(base,vec3(.67),.18);
+        vec3 trim=leica?vec3(.9,.883,.835):frame;
+        vec2 cam=p.xy-vec2(0.,45.35);
+        float dist=length(cam);
+        float sweep=smoothstep(-.62,.7,p.y/145.-p.x/100.+.18*R.x+.13*R.y);
+        float noise=grain(gl_FragCoord.xy);
+        vec3 C=paint*(.68+.25*key);
+        if(surface==PEARL){
+            float d=max(0.,dist-29.5);
+            float shadow=max(0.,length(cam-vec2(4.,-5.))-27.);
+            float ao=.31*exp(-d*.67)+.28*exp(-shadow*.16);
+            C=base*(.68+.28*sweep+.14*key-ao)+.092*f+.044*white+.011*noise;
+            if(finish==5){
+                // Mineral flecks anchored to the panel, with directional sparkle.
+                vec2 grid=p.xy*1.8;
+                float seed=stone(floor(grid)*3.76);
+                float dotLight=spot(fract(grid)-.5,vec2(.235));
+                float sparkle=smoothstep(.914,.991,seed)*dotLight;
+                C*=.69+.52*sweep;
+                C+=vec3(.8,1.,.91)*(.086*(stone(p.xy*6.)-.5)+.63*sparkle*(.84+.7*R.y));
+                C+=vec3(1.,.83,.4)*.29*sparkle;
+            } else if(finish==9 || finish==10){
+                float split=smoothstep(-16.85,-16.58,p.x);
+                float grain1=stone(p.xy*3.7+.48*stone(p.xy*5.));
+                float leather=.064*(grain1-.5)+.042*(stone(p.xy*7.6)-.5);
+                C+=mix(.084+.02*sweep,leather,split)-.04*exp(-abs(p.x+16.72)*9.);
+            } else if(finish==11) C+=.037*(stone(p.xy*5.)-.5);
+            else C+=.059*(sweep-.41);
+        } else if(surface==PORCELAIN) C=frame*(.71+.18*key)+.072*R.y;
+        else if(surface==RAIL || surface==EDGE){
+            C=frame*(.48+.28*key+.14*R.z+.25*white+.29*strip)+.024*noise;
+            C+=chrome*(surface==EDGE?.52:.155);
+            if(leica && surface==RAIL && abs(p.x)>38.) C*=.91+.12*cos(p.y*23.);
+        } else if(surface==ANTENNA) C=frame*.53;
+        else if(surface==LOGO){
+            C=finish==9?vec3(.038):finish==11?vec3(.36):finish==7?vec3(.64):vec3(.92);
+            C*=.82+.2*key+.16*R.x+.11*strip;
+        } else if(surface==RED) C=vec3(.86,.056,.037)*(.89+.12*key)+.045*white;
+        else if(surface==BOSE) C=p.z>8.?vec3(.8,.804,.82):vec3(1.);
+        else if(surface==CHROME || surface==GRILLE || (surface==STEEL && p.z>8.)){
+            float a=atan(cam.y,cam.x);
+            C=trim*(.53+.27*key+.18*R.z+.21*sin(2.*a+1.17+R.x*3.))+.24*chrome;
+            if(surface==GRILLE) C*=leica?.69+.23*cos(a*252.):.78;
+            if(surface==STEEL && finish==8) C=vec3(.75,.064,.04);
+        } else if(p.z>9.17){
+            // Three lenses and a ToF window below the circular cover.
+            bool upper=cam.y> -6.;
+            vec2 q=cam-vec2(sign(cam.x)*(upper?14.24:9.),upper?6.:-17.87);
+            vec2 v=q/(upper?(cam.x<0.?1.:1.12):(cam.x<0.?.86:.72));
+            float edge=length(q)-(upper?8.97:5.36);
+            float sheen=smoothstep(.45,1.32,(cam.y-cam.x)/27.+.63*R.x+.26*R.y);
+            if(surface==ISLAND) C=vec3(.009,.011,.021);
+            if(surface==FLASH){
+                vec2 u=vec2(abs(cam.x)-1.83,cam.y-21.52);
+                C=(cam.x<0.?vec3(.98,.91,.77):vec3(.89,.918,.985))*(.95-.38*dot(u,u))+.06*noise;
+                C+=.24*spot(u+vec2(.24,-.2),vec2(.54));
+            } else {
+                C+=.061*exp(-sq(edge/.18));
+                vec2 off=R.xy*.85+vec2(.024*cam.x,.011*cam.y);
+                vec3 under=C;
+                C+=vec3(.74,.46,.24)*spot(v-vec2(-1.02,1.3)-off,vec2(.81,.42));
+                C+=vec3(.17,.32,.72)*spot(v-vec2(.97,-1.04)+off*.68,vec2(.58,.82));
+                C+=vec3(.49,.16,.43)*spot(v-vec2(-1.45,.44)-off,vec2(.36,.77));
+                C+=vec3(.84,.98,1.)*spot(v-vec2(-.76,1.21)-off,vec2(.36,.315));
+                C+=vec3(.09,.18,.34)*exp(-sq((length(v)-2.36)/.18))*max(0.,-v.x*.34);
+                if(upper && cam.x>0.){
+                    float iris=.5+.5*cos(3.*atan(v.y+.001,v.x)+R.x*3.);
+                    C=under+(C-under)*.09+cool*.063*iris*(1.-smoothstep(2.3,3.8,length(v)));
+                } else if(!upper && cam.x>0.) C=mix(under,C.bgr,.49);
+                else if(finish==11) C=mix(C,C.gbr,.62);
+            }
+            float arc=length(cam-vec2(37.,-41.)+R.xy*9.);
+            C+=cool*(.022+.057*f+.055*white+.176*sheen+.105*exp(-sq((dist-27.61)/.19))
+                     +.061*smoothstep(63.,64.,arc));
+        }
+        rgba=vec4(clamp(C,0.,1.),1.);
+        return;
+    }
     vec3 tint=paint;
     bool k70=finish==4;
     if(k70) chrome*=.52+.18*f;
@@ -169,7 +289,7 @@ void main(){
         C=C*(1.-.19*f)+(.022+.08*white)*f*cool;
     } else if(surface==FRONT) C=paint*(.5+shade*.48)+.023*strip+.11*f;
     else if(surface==SELFIE) {
-        vec2 q=p.xy-vec2(0.,k70?74.51:75.03);
+        vec2 q=p.xy-(finish>=12?vec2(-19.,76.44):vec2(0.,k70?74.51:75.03));
         C=vec3(.115,.12,.16)+cool*(.53*spot(q-vec2(-.26,.52),vec2(.41,.25))+.18*spot(q+.4,vec2(.46)));
     } else if(k70 && p.z>5.39){
         bool left=p.x< -11.525, upper=p.y>54.56;

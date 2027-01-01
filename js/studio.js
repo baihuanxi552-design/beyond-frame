@@ -12,6 +12,15 @@ function inverse([a,b,c,d,e,f,g,h,i]) {
   return r.map(x=>x/det)
 }
 
+// OLED dimensions, shader finish offset, default title width and badge.
+const phones={
+  k100:{length:159.55,width:74,offset:0,title:462,brand:0},
+  k70:{length:155.65,width:70.25,offset:4,title:256,brand:0},
+  mi17:{length:159.2,width:73.25,offset:5,title:298,brand:1},
+  leica:{length:159.2,width:73.25,offset:9,title:426,brand:2},
+  meizu:{length:147.68,width:73.84,offset:12,title:292,brand:3}
+}
+
 // One homography for both the OLED and the silhouette above its rim.
 function mapping(row,{subject,w,h},{x:panX,y:panY,zoom,tilt,model}) {
   const [y,dx,center,scale,start,angle]=subject
@@ -19,7 +28,7 @@ function mapping(row,{subject,w,h},{x:panX,y:panY,zoom,tilt,model}) {
   const z=zoom/100, s=scale*z
   const top=680+(start-680)*z+panY
   const a=angle+tilt*Math.PI/180, c=Math.cos(a), sn=Math.sin(a)
-  const [length,half,up]=model==='k70'?[155.65,78,35.04]:[159.55,80,36.92]
+  const {length,width}=phones[model],half=Math.ceil(length/2),up=model==='k70'?35.04:width/2-.08
   const near=Math.min(5.46/(.958*s),w*.96/length)
   const x=Math.max(near*half,Math.min(dx,w-near*half))
   const m=inverse(plane.map((v,i)=>i<3 ? v*near+x*plane[6+i]
@@ -33,12 +42,15 @@ function mapping(row,{subject,w,h},{x:panX,y:panY,zoom,tilt,model}) {
   return transpose(inverse(t).map((v,i)=>i<3 ? v/w : i<6 ? v/h : v))
 }
 
-async function lettering(date,source) {
-  const img=await createImageBitmap(source)
-  const ctx=new OffscreenCanvas(512,144).getContext('2d')
-  ctx.drawImage(img,0,0)
-  img.close()
-  const src=ctx.getImageData(0,0,512,144).data
+async function lettering(date,assets) {
+  const ctx=new OffscreenCanvas(512,144).getContext('2d',{willReadFrequently:true})
+  async function pixels(source) {
+    const img=await createImageBitmap(source)
+    ctx.drawImage(img,0,0)
+    img.close()
+    return ctx.getImageData(0,0,512,144).data
+  }
+  const src=await pixels(assets.lettering)
   const out=new Uint8Array(512*144)
   for (let i=40*512;i<out.length;i++) out[i]=src[i*4]
   // Save the REDMI glyph outside the editable subtitle strip.
@@ -59,7 +71,16 @@ async function lettering(date,source) {
     k70.fill(0,row+243,row+512)
     if (y>=47 && y<81) for (let x=195;x<217;x++) k70[row+x]=src[((y-44)*512+x+4)*4]
   }
-  return {k100:out,k70}
+  const mi=await pixels(assets.miLetters)
+  const mz=await pixels(assets.meizuLetters)
+  function branded(data,row,x) {
+    const atlas=out.slice()
+    for (let i=0;i<42*512;i++) atlas[42*512+i]=data[(row*512+i)*4]
+    for (let y=0;y<52;y++) for (let j=0;j<80;j++)
+      atlas[(88+y)*512+300+j]=data[((84+y)*512+x+j)*4]
+    return atlas
+  }
+  return {k100:out,k70,mi17:branded(mi,0,0),leica:branded(mi,42,90),meizu:branded(mz,0,0)}
 }
 
 function customLetters(atlas,{title,subtitle}) {
@@ -149,15 +170,16 @@ export async function createStudio(photo,date,quality,assets,settings) {
     preserveDrawingBuffer:true,powerPreference:'high-performance'})
   if (!gl) throw Error('无法启动 WebGL 2，请在支持硬件加速的浏览器中打开。')
   const [timeline,letters,vertex,frag,composition,liquid,resize,pack]=await Promise.all([
-    assets.timeline.text().then(JSON.parse),lettering(date,assets.lettering),
+    assets.timeline.text().then(JSON.parse),lettering(date,assets),
     ...['vertex','frag','composition','liquid','resize','pack'].map(f=>assets[f].text())
   ])
   // Upload only the selected handset and retain its VAO for repeat switches.
   const meshes={}
-  async function handset(id) {
-    return meshes[id]??=phoneMesh(gl,await (id==='k70'?assets.k70:assets.phone).arrayBuffer())
+  async function handset({model,finish}) {
+    const id=model==='k100'?'phone':model==='leica' && finish.leica===2?'silver':model
+    return meshes[id]??=phoneMesh(gl,await assets[id].arrayBuffer())
   }
-  let mesh=await handset(settings.model)
+  let mesh=await handset(settings)
   const ext=gl.getExtension('EXT_texture_filter_anisotropic')
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
   gl.disable(gl.DITHER)
@@ -218,7 +240,7 @@ export async function createStudio(photo,date,quality,assets,settings) {
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     gl.enable(gl.DEPTH_TEST)
     gl.enable(gl.CULL_FACE)
-    gl.uniform1i(phone.u.finish,settings.model==='k70'?4:settings.finish)
+    gl.uniform1i(phone.u.finish,phones[settings.model].offset+settings.finish[settings.model])
     gl.uniformMatrix3fv(phone.u.rotation,false,r.rotation)
     gl.uniformMatrix3fv(phone.u.toImage,false,src)
     gl.uniform3fv(phone.u.placement,r.placement)
@@ -251,14 +273,14 @@ export async function createStudio(photo,date,quality,assets,settings) {
   const full=lite?null:target(8,1080,1440)
   const packed=target(9,270,2160)
   const comp=program(gl,quad,composition,{frame:4,subject:1,bg:2})
-  const glass=program(gl,quad,liquid,{scene:5,letters:3,logo:10})
+  const glass=program(gl,quad,liquid,{scene:5,letters:3,logo:10,album:0})
   const down=program(gl,quad,resize,{src:6})
   const yuv=program(gl,quad,pack,{src:lite?6:8})
   let lastTitle,lastSubtitle,lastModel,lastLogo
   async function update(options) {
     settings=options
     const {title,subtitle,logo,logoId,model}=options
-    if (lastModel!==model) mesh=await handset(model)
+    mesh=await handset(options)
     if (lastTitle!==title || lastSubtitle!==subtitle || lastModel!==model) {
       gl.activeTexture(gl.TEXTURE3)
       gl.bindTexture(gl.TEXTURE_2D,atlas)
@@ -278,8 +300,12 @@ export async function createStudio(photo,date,quality,assets,settings) {
       image.close()
       lastLogo=logoId
     }
+    comp.use()
+    gl.uniform1i(comp.u.instant,options.instant)
     glass.use()
-    gl.uniform1f(glass.u.textWidth,model==='k70'&&!title?256:462)
+    gl.uniform1f(glass.u.frost,options.material==='frost'?options.frost/100:0)
+    gl.uniform1f(glass.u.textWidth,title?462:phones[model].title)
+    gl.uniform1i(glass.u.brand,phones[model].brand)
     gl.uniform1i(glass.u.hasLogo,!!logo)
     gl.uniform1i(glass.u.customSub,!!subtitle)
     gl.uniform4f(glass.u.layoutBox,options.size/100,options.width/100,options.left/100,options.down/100)
@@ -294,20 +320,20 @@ export async function createStudio(photo,date,quality,assets,settings) {
     drawBody(r,src)
     scene.use()
     comp.use()
-    // Both meshes share the OLED plane. Fit the spill mask to each screen's rounded rim.
-    const k70=settings.model==='k70'
-    const plane=k70?r.plane.map((v,j)=>v*(j<3?159.55/155.65:j<6?74/70.25:1)):r.plane
+    // Fit the spill mask to each screen's rounded rim.
+    const {length,width,title}=phones[settings.model]
+    const plane=settings.model==='k100'?r.plane:r.plane.map((v,j)=>v*(j<3?159.55/length:j<6?74/width:1))
     gl.uniformMatrix3fv(comp.u.toPhone,false,transpose(plane))
     gl.uniformMatrix3fv(comp.u.toImage,false,src)
     gl.uniform1f(comp.u.lifted,r.lifted)
     gl.drawArrays(gl.TRIANGLES,0,3)
     final.use()
     glass.use()
-    const tag=settings.style===1?timeline[104]:settings.style===2?timeline[18]:r
+    const tag=settings.style===1 || settings.style===4?timeline[104]:settings.style===2?timeline[18]:r
     gl.uniform1f(glass.u.time,tag.time)
     gl.uniform1f(glass.u.seconds,(i===108?94:i)/30)
-    const t=k70&&!settings.title?Math.max(0,Math.min(1,(tag.time-69)/11)):0
-    const inset=103*t*t*(3-2*t)
+    const t=settings.title || settings.style===4?0:Math.max(0,Math.min(1,(tag.time-69)/11))
+    const inset=(462-title)*.5*t*t*(3-2*t)
     gl.uniform3f(glass.u.shape,tag.shape[0]+inset,tag.shape[1]-inset,tag.shape[2])
     gl.uniform4fv(glass.u.lobe,tag.lobe)
     gl.drawArrays(gl.TRIANGLES,0,3)

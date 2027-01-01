@@ -68,30 +68,53 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.context.on('request',lambda r:requests.append((r.url,r.method)) if r.url.startswith('http') else None)
     parts = json.loads((site/'data/pack.json').read_text())['parts']
     urls = [origin+'data/'+digest+'.bin' for digest,_ in parts]
-    # Refuse one part and corrupt another. Other verified parts must survive retry and reload.
-    blocked = urls[4]
     hits = []
-    def interrupt(route):
-        url = route.request.url
-        hits.append(url)
-        if url==blocked:
-            route.abort()
-        elif url==urls[1] and hits.count(url)==1:
-            route.fulfill(path=site/'data'/(parts[0][0]+'.bin'))
-        else:
-            route.continue_()
-    page.context.route('**/data/*.bin',interrupt)
-    page.goto(origin)
-    page.locator('#retry').wait_for(timeout=60000)
-    assert hits.count(blocked)==3 and hits.count(urls[1])==2
-    blocked = None
-    page.click('#retry')
-    page.get_by_text('制作资源已就绪',exact=True).wait_for(timeout=60000)
-    assert set(hits)==set(urls) and len(hits)==len(parts)+4
-    hits.clear()
-    page.reload()
-    page.get_by_text('制作资源已就绪',exact=True).wait_for(timeout=60000)
-    assert not hits
+    if len(urls)==1:
+        # Two dropped connections and one corrupt response must all be rejected.
+        def interrupt(route):
+            url = route.request.url
+            hits.append(url)
+            if hits.count(url)<=2:
+                route.abort()
+            elif hits.count(url)==3:
+                route.fulfill(path=site/'data/pack.json')
+            else:
+                route.continue_()
+        page.context.route('**/data/*.bin',interrupt)
+        page.goto(origin)
+        page.locator('#retry').wait_for(timeout=60000)
+        assert hits==[urls[0]]*3
+        page.click('#retry')
+        page.get_by_text('制作资源已就绪',exact=True).wait_for(timeout=60000)
+        assert hits==[urls[0]]*4
+        hits.clear()
+        page.reload()
+        page.get_by_text('制作资源已就绪',exact=True).wait_for(timeout=60000)
+        assert not hits
+    else:
+        # Refuse one part and corrupt another. Other verified parts must survive retry and reload.
+        blocked = urls[4]
+        def interrupt(route):
+            url = route.request.url
+            hits.append(url)
+            if url==blocked:
+                route.abort()
+            elif url==urls[1] and hits.count(url)==1:
+                route.fulfill(path=site/'data'/(parts[0][0]+'.bin'))
+            else:
+                route.continue_()
+        page.context.route('**/data/*.bin',interrupt)
+        page.goto(origin)
+        page.locator('#retry').wait_for(timeout=60000)
+        assert hits.count(blocked)==3 and hits.count(urls[1])==2
+        blocked = None
+        page.click('#retry')
+        page.get_by_text('制作资源已就绪',exact=True).wait_for(timeout=60000)
+        assert set(hits)==set(urls) and len(hits)==len(parts)+4
+        hits.clear()
+        page.reload()
+        page.get_by_text('制作资源已就绪',exact=True).wait_for(timeout=60000)
+        assert not hits
     print('Same-origin auto download, integrity check, retry and cache reuse passed.')
     assert page.evaluate("""async()=>await new Promise((resolve,reject)=>{
       const worker=new Worker('.github/foreground-test.js')
@@ -182,6 +205,54 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
         return pixels.filter((v,i)=>i%4===1 && v>155).length>130
       })
     }""")
+    page.locator('#draftModel input[value=meizu]').check()
+    assert page.locator('#draftFinish span').all_text_contents()==['远山白','静夜黑','极光蓝']
+    expect(page.locator('#title')).to_have_attribute('placeholder','魅族 16th Plus')
+    for i in range(3):
+        page.locator(f'#draftFinish input[value="{i}"]').check()
+        page.wait_for_function("""i=>{
+          const ctx=document.querySelector('#preview').getContext('2d')
+          const [r,g,b]=ctx.getImageData(540,720,1,1).data
+          return [r>195 && b>200, r<80 && b<90, g-r>85 && b-r>85][i]
+        }""",arg=i)
+    # Confirm that the print, rotating record and ice render together offline.
+    page.click('[data-pane=capsule]')
+    page.check('#instant')
+    page.select_option('#style','4')
+    page.select_option('#material','frost')
+    expect(page.locator('#frost')).to_be_visible()
+    page.locator('#frost').fill('100')
+    page.wait_for_function("""()=>{
+      const ctx=document.querySelector('#preview').getContext('2d')
+      const red=(x,y)=>ctx.getImageData(x,y,1,1).data[0]
+      return red(220,1277)<90 && red(802,1277)>225 &&
+        red(48,400)>red(12,400)+30 && red(540,1200)>145
+    }""")
+    page.uncheck('#instant')
+    page.select_option('#style','0')
+    page.select_option('#material','live')
+    expect(page.locator('#frost')).to_be_hidden()
+    page.click('[data-pane=handset]')
+    # Check the dual flash, panel and red dot on each 17 Ultra while offline.
+    for model,colors in [('mi17',['星空绿','冷烟紫','白色','黑色']),('leica',['黑色','米白色','黑银色'])]:
+        page.locator(f'#draftModel input[value={model}]').check()
+        assert page.locator('#draftFinish span').all_text_contents()==colors
+        title='Xiaomi 17 Ultra'+(' 徕卡版' if model=='leica' else '')
+        expect(page.locator('#title')).to_have_attribute('placeholder',title)
+        for i in range(len(colors)):
+            page.locator(f'#draftFinish input[value="{i}"]').check()
+            page.wait_for_function("""([model,i])=>{
+              const ctx=document.querySelector('#preview').getContext('2d')
+              const pixel=(x,y)=>ctx.getImageData(x,y,1,1).data
+              const [r,g,b]=pixel(540,720)
+              if (pixel(534,269)[1]<180) return false
+              if (model==='mi17') return [g-r>35, b-g>14 && r>145, g>200, b<65 && r<60][i]
+              if (pixel(311,251)[0]<180) return false
+              const split=pixel(355,720)[0]-r
+              return [r<55 && split>14, r>175 && r>b+5, r<55 && split<8][i]
+            }""",arg=[model,i])
+    page.locator('#draftModel input[value=mi17]').check()
+    expect(page.locator('#draftFinish input:checked')).to_have_value('3')
     page.locator('#draftModel input[value=k100]').check()
     expect(page.locator('#draftFinish input:checked')).to_have_value('3')
     expect(page.locator('#title')).to_have_attribute('placeholder','REDMI K100 Pro Max')
